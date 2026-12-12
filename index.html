@@ -1042,8 +1042,8 @@ const LISTS = {
   lrainacc:{t:"Pluja acumulada temporal", nosub:1, u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lsnow:{t:"Neu", sub:"Últimes 24 hores", u:" cm", c:"#7fa9d6", img:"snow", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lwkt:{t:"Temperatures cap de setmana", sub:"", two:1, img:"flowers", rows:[["0","0","Població"],["0","0","Població"],["0","0","Població"]]},
-  lmax:{t:"Temperatures màximes", sub:"Últimes 24 hores", u:"º", c:"#d9443a", img:"sun", tfill:"max", rows:[["0","Població"],["0","Població"],["0","Població"]]},
-  lmin:{t:"Temperatures mínimes", sub:"Últimes 24 hores", u:"º", c:"#2f7fd0", img:"frost", tfill:"min", rows:[["0","Població"],["0","Població"],["0","Població"]]}
+  lmax:{t:"Temperatures màximes", sub:"Ahir", u:"º", c:"#d9443a", img:"sun", tfill:"max", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lmin:{t:"Temperatures mínimes", sub:"Avui", u:"º", c:"#2f7fd0", img:"frost", tfill:"min", rows:[["0","Població"],["0","Població"],["0","Població"]]}
 };
 const SUBOPT = ["Últimes 24 hores","Avui","Ahir","Cap de setmana"];
 function listData(id){ const L = LISTS[id]; const s = (st.lists||{})[id]; return { t: s?.t ?? L.t, sub: L.nosub ? "" : (s?.sub ?? L.sub), rows: s?.rows ?? L.rows.map(r=>r.slice()) }; }
@@ -1148,7 +1148,7 @@ async function tempListFill(k, best){
   const names = Object.fromEntries(TPTS.map(p=>[p[0],p[1]]));
   const top = Object.entries(best).sort((a,b)=> k==="max" ? b[1]-a[1] : a[1]-b[1]).slice(0,n);
   if(!top.length) return;
-  d.rows = top.map(([c,v])=>[fmtT(v), names[c]]); listSave(id, d);
+  d.rows = top.map(([c,v])=>[fmtT(v), names[c]]); d.sub = k==="max" ? "Ahir" : "Avui"; listSave(id, d);
 }
 async function tempAutoFill(){
   for(const k of ["max","min"]){ try{ const best = await tmapFill(k); await tempListFill(k, best); }catch(e){} }
@@ -1477,6 +1477,7 @@ async function camProbe(){
   camRepick();
 }
 if(!st.mig5){ Object.entries(st.lists||{}).forEach(([k,l])=>{ if(l && LISTS[k] && !LISTS[k].nosub) l.sub = "Últimes 24 hores"; }); st.mig5 = 1; try{ save(); }catch(e){} }
+if(!st.mig6){ const L = st.lists||{}; if(L.lmax) L.lmax.sub = "Ahir"; if(L.lmin) L.lmin.sub = "Avui"; st.mig6 = 1; try{ save(); }catch(e){} }
 if(!st.mig3){ Object.values(st.lists||{}).forEach(l=>{ if(Array.isArray(l.rows) && l.rows.length>3) l.rows = l.rows.slice(0,3); }); st.mig3 = 1; try{ save(); }catch(e){} }
 function order(){ return SLIDES.map(s=>s.id); } // ordre fix: el del programa (amagar una pàgina no la mou)
 const isHidden = id => st.hidden[id] ?? !!BYID[id].hide;

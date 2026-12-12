@@ -19,7 +19,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ---------- layout de l'editor ---------- */
-#app{display:grid;grid-template-columns:330px minmax(0,1fr);height:100%}
+#app{display:grid;grid-template-columns:410px minmax(0,1fr);height:100%}
 #app.present{grid-template-columns:minmax(0,1fr)}
 #app.present #view{cursor:none}
 #app.present .nav,#app.present #count{display:none}
@@ -42,7 +42,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .it{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:6px;padding:6px 6px 6px 8px;border-radius:8px;cursor:pointer;border:1px solid transparent}
 .it:hover{background:#1f3249}.it.cur{background:#26405d;border-color:#3d6189}
 .it .n{font-size:12px;color:#7f95ad;text-align:right}
-.it .t{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .t{font-size:14.5px;font-weight:600;line-height:1.25}
+.it .si{display:inline-block;width:1.45em;text-align:center;margin-right:3px;text-decoration:none}
 .it .g{display:block;font-size:11.5px;color:#7f95ad;font-weight:400}
 .it.off .t{color:#6f8399;text-decoration:line-through;text-decoration-color:#56687c}
 .acts{display:flex;gap:2px}
@@ -101,7 +102,7 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button class="btn" id="bShowAll" type="button">Mostra-les totes</button>
       <button class="btn" id="bReset" type="button" hidden>Restaura l'ordre</button>
     </div>
-    <kbd>→</kbd>/<kbd>←</kbd> o clicker per passar · <kbd>P</kbd> panell · <kbd>F</kbd> pantalla completa · <kbd>Esc</kbd> surt<br>Dades: Open-Meteo, Windy i Meteocat.
+    <kbd>→</kbd>/<kbd>←</kbd> o clicker per passar · <kbd>P</kbd> panell · <kbd>F</kbd> pantalla completa · <kbd>Esc</kbd> surt<br>Dades: Open-Meteo, Meteocat, SAIH Ebre i Agents Rurals.
   </div>
 </aside>
 <main id="view">
@@ -1596,10 +1597,16 @@ const EYE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const EYEOFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 4.3-1"/></svg>`;
 const UP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>`;
 const DN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>`;
+function slideIcon(id){
+  if(id.startsWith("photo")) return "📷"; if(id.startsWith("ep-")) return "🎥";
+  return ({ebre:"🏞️", sat:"🛰️", warn:"⚠️", uv0:"🔆", uv1:"🔆", tmax:"🌡️", lmax:"🌡️", tmx0:"🌡️", tmx1:"🌡️", tmin:"🧊", lmin:"🧊", tmn1:"🧊",
+    gust:"💨", wind0:"💨", wind1:"💨", lgust:"💨", fire0:"🔥", fire1:"🔥", dust:"🌫️", obs:"🌧️", acc:"🌧️", lrain:"🌧️", lrainacc:"🌧️",
+    lsnow:"❄️", snow24:"❄️", d0:"🗺️", d1:"🗺️", days3:"📅"})[id] || "▫️";
+}
 function renderList(){
   const ids = order(); let n=0;
   $("#list").innerHTML = ids.map((id,i)=>{ const s=BYID[id]; const h=isHidden(id); if(!h) n++;
-    return `<li class="it${h?" off":""}${i===cur?" cur":""}" data-id="${id}" tabindex="0"><span class="n">${h?"–":n}</span><span class="t">${esc(s.t)}<span class="g">${st.man?.day===todayKey()&&st.man.ids[id] ? "✋ triat a mà" : AUTO[id] ? "⚙ auto · "+esc(AUTO[id]) : esc(s.g)}</span></span><span class="acts"><button class="ic eye" type="button" data-act="eye" aria-label="${h?"Mostra":"Oculta"} ${esc(s.t)}" title="${h?"Mostra":"Oculta"}">${h?EYEOFF:EYE}</button><button class="ic" type="button" data-act="up" aria-label="Puja" title="Puja">${UP}</button><button class="ic" type="button" data-act="dn" aria-label="Baixa" title="Baixa">${DN}</button></span></li>`; }).join("");
+    return `<li class="it${h?" off":""}${i===cur?" cur":""}" data-id="${id}" tabindex="0"><span class="n">${h?"–":n}</span><span class="t"><span class="si" aria-hidden="true">${slideIcon(id)}</span>${esc(s.t)}<span class="g">${st.man?.day===todayKey()&&st.man.ids[id] ? "✋ triat a mà" : AUTO[id] ? "⚙ auto · "+esc(AUTO[id]) : esc(s.g)}</span></span><span class="acts"><button class="ic eye" type="button" data-act="eye" aria-label="${h?"Mostra":"Oculta"} ${esc(s.t)}" title="${h?"Mostra":"Oculta"}">${h?EYEOFF:EYE}</button><button class="ic" type="button" data-act="up" aria-label="Puja" title="Puja">${UP}</button><button class="ic" type="button" data-act="dn" aria-label="Baixa" title="Baixa">${DN}</button></span></li>`; }).join("");
   const c = $("#list .cur"); if(c && !c.dataset.seen){ c.scrollIntoView({block:"nearest"}); }
 }
 $("#list").addEventListener("click", e=>{

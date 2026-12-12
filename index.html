@@ -724,18 +724,15 @@ function sObs(){
   const per = RAINP[st.rain||"today"];
   if(XERR && !XOBS) return title("Pluja recollida", per) + `<div class="nodata">No s'han pogut carregar les dades de les estacions del Meteocat</div>`;
   if(!XST || !XOBS) return title("Pluja recollida", per) + `<div class="nodata">Carregant les estacions del Meteocat…</div>`;
-  const list = XST.map(s=>({...s, v: XOBS.sum[s.c]})).filter(s=>s.v!=null);
+  // mateix disseny que el mapa de pluja d'avui + acumulada, però només amb la pluja del període
   const NAME = {X5:"Els Ports", US:"Les Cases d'Alcanar", DL:"Illa de Buda", UW:"La Ràpita", VC:"Riba-roja d'Ebre"};
-  const nm = s => { const n = NAME[s.c] || s.m || s.n; return n.charAt(0).toUpperCase()+n.slice(1); };
-  const pts = list.map(s=>{ const [x,y]=P(s.lon,s.lat); const n=nm(s); return {s,x,y,n,w:n.length*12+(MM(s.v).length*17)+44,h:44}; }).sort((a,b)=>a.y-b.y);
-  const boxes = [];
-  const hit = b => b[3] > 972 || boxes.some(o=>b[0]<o[2]+6&&b[2]+6>o[0]&&b[1]<o[3]+4&&b[3]+4>o[1]);
-  const offs = [[0,0],[0,-46],[0,46],[70,0],[-70,0],[0,-90],[0,90],[110,-40],[-110,-40],[110,40],[-110,40]];
-  const rk = topRank(list.map(s=>({c:s.c, v:s.v})), "c", true, 0.1);
-  const pins = pts.map((p,i)=>{ let c = offs.map(([dx,dy])=>[p.x+dx-p.w/2,p.y+dy-p.h/2]).find(([x,y])=>!hit([x,y,x+p.w,y+p.h])) || [p.x-p.w/2,p.y-p.h/2];
-    boxes.push([c[0],c[1],c[0]+p.w,c[1]+p.h]); const moved = Math.hypot(c[0]+p.w/2-p.x, c[1]+p.h/2-p.y) > 2; const [bg,fg]=rainCol(p.s.v);
-    return `${moved?`<svg class="obl fd" style="--d:.4s" width="1920" height="1080"><line x1="${R(p.x)}" y1="${R(p.y)}" x2="${R(c[0]+p.w/2)}" y2="${R(c[1]+p.h/2)}" stroke="#fff" stroke-width="2.5"/><circle cx="${R(p.x)}" cy="${R(p.y)}" r="6" fill="#fff" stroke="#16365a" stroke-width="2"/></svg>`:""}<div class="obp an${topCls(rk[p.s.c])}" style="left:${R(c[0])}px;top:${R(c[1])}px;--d:${.2+i*.04}s"><span class="on">${esc(p.n)}</span><span class="ov" style="background:${bg};color:${fg}">${MM(p.s.v)}</span></div>`; }).join("");
-  return `<div class="map">${baseMap()}</div>${title("Pluja recollida", per+" · dades fins a les "+utcLocalHM(XOBS.upto)+" h")}${pins}<div class="src fd" style="--d:1s">Font: Meteocat (XEMA) · ${list.length} estacions automàtiques</div>`;
+  const pts = XST.map(s=>{ const [x,y]=P(s.lon,s.lat); let n = NAME[s.c] || s.m || s.n; n = n.charAt(0).toUpperCase()+n.slice(1); return {s,x,y,n,w:n.length*13+118,h:42}; }).sort((a,b)=>a.y-b.y);
+  const pos = placeLabels(pts, 40, 19);
+  const rk = topRank(pts.map(p=>({c:p.s.c, v:XOBS.sum[p.s.c]||0})), "c", true, 0.1);
+  const pins = pts.map((p,i)=>{ const c = pos[i]; const v = XOBS.sum[p.s.c]||0;
+    return `${leader(p,c,40,19)}<div class="apill an${topCls(rk[p.s.c])}" style="left:${R(c.x)}px;top:${R(c.y)}px;--d:${.2+i*.04}s"><div class="a1"><span class="av${v>=40?" hi":""}">${MM(v)}&nbsp;mm</span><span class="an2">${esc(p.n)}</span></div></div>`; }).join("");
+  const hh = utcLocalHM(XOBS.upto);
+  return `<div class="map">${baseMap()}</div>${title("Pluja recollida", per+(hh?" · fins a les "+hh.replace(":00","")+" h":""))}${pins}<div class="src fd" style="--d:1s">Font: Meteocat (XEMA) · ${XST.length} estacions automàtiques</div>`;
 }
 function sRain(off){
   if(!W) return title("Pluja prevista") + NO();
@@ -1416,30 +1413,30 @@ const SLIDES = [
   {id:"photo", t:"Foto de l'espectador 1", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo")},
   {id:"photo2", t:"Foto de l'espectador 2", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo2")},
   {id:"photo3", t:"Foto de l'espectador 3", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo3")},
-  {id:"warn", t:"Mapa d'avisos", g:"Meteocat · imatges", r:sWarn},
   ...EPORTS.map(c=>({id:"ep-"+c.id, t:"e-ports · "+c.t+(c.sub?" ("+c.sub+")":""), g:"Càmera e-ports en directe", r:()=>sEport(c)})),
+  {id:"ebre", t:"Dades riu Ebre", g:"SAIH Ebre en directe · Ulldecona a mà", r:sEbre, hide:1},
   {id:"sat", t:"Meteosat −24 h / +24 h", g:"Meteosat + previsió de núvols", r:sSatLoop},
-  {id:"gust", t:"Ratxes de vent −24 h / +24 h", g:"Mapa en moviment · Meteocat + Open-Meteo", r:sGust},
-  {id:"dust", t:"Pols en suspensió · ara → demà", g:"Mapa en moviment · Copernicus CAMS", r:sDust, hide:1},
-  {id:"fire0", t:"Risc d'incendi · avui", g:"Pla Alfa · Agents Rurals", r:()=>sFire(0), hide:1},
-  {id:"fire1", t:"Risc d'incendi · demà", g:"Pla Alfa · Agents Rurals", r:()=>sFire(1), hide:1},
-  {id:"d0", t:"Avui (mapa)", g:"Dades en directe", r:()=>sDayMap(0), live:1},
-  {id:"d1", t:"Demà (mapa)", g:"Dades en directe", r:()=>sDayMap(1), live:1},
-  {id:"days3", t:"Previsió 3 dies", g:"Dades en directe", r:()=>sDays(2,3), live:1},
-  {id:"obs", t:"Mapa de pluja recollida (estacions)", g:"Meteocat XEMA en directe", r:sObs, live:1},
-  {id:"acc", t:"Mapa pluja d'avui + acumulada", g:"Meteocat XEMA en directe", r:sAcc, live:1},
-  {id:"lrain", t:"Pluja (a mà)", g:"Llista editable", r:()=>sList("lrain"), hide:1},
-  {id:"lrainacc", t:"Pluja acumulada temporal (a mà)", g:"Llista editable", r:()=>sList("lrainacc"), hide:1},
   {id:"tmax", t:"Mapa temperatures màximes (a mà)", g:"Mapa editable · estacions", r:()=>sTmap("max"), hide:1},
   {id:"lmax", t:"Temperatures màximes (a mà)", g:"Llista editable", r:()=>sList("lmax"), hide:1},
   {id:"tmin", t:"Mapa temperatures mínimes (a mà)", g:"Mapa editable · estacions", r:()=>sTmap("min"), hide:1},
   {id:"lmin", t:"Temperatures mínimes (a mà)", g:"Llista editable", r:()=>sList("lmin"), hide:1},
-  {id:"lgust", t:"Ràtxes màximes de vent (a mà)", g:"Llista editable", r:()=>sList("lgust"), hide:1},
+  {id:"gust", t:"Ratxes de vent −24 h / +24 h", g:"Mapa en moviment · Meteocat + Open-Meteo", r:sGust},
   {id:"wind0", t:"Ràtxes de vent · avui", g:"Dades en directe", r:()=>sWind(0), live:1, hide:1},
   {id:"wind1", t:"Ràtxes de vent · demà", g:"Dades en directe", r:()=>sWind(1), live:1, hide:1},
+  {id:"lgust", t:"Ràtxes màximes de vent (a mà)", g:"Llista editable", r:()=>sList("lgust"), hide:1},
+  {id:"dust", t:"Pols en suspensió · ara → demà", g:"Mapa en moviment · Copernicus CAMS", r:sDust, hide:1},
+  {id:"obs", t:"Mapa de pluja d'avui", g:"Meteocat XEMA en directe", r:sObs, live:1},
+  {id:"acc", t:"Mapa pluja d'avui + acumulada", g:"Meteocat XEMA en directe", r:sAcc, live:1},
+  {id:"lrain", t:"Pluja (a mà)", g:"Llista editable", r:()=>sList("lrain"), hide:1},
+  {id:"lrainacc", t:"Pluja acumulada temporal (a mà)", g:"Llista editable", r:()=>sList("lrainacc"), hide:1},
   {id:"lsnow", t:"Neu (a mà)", g:"Llista editable", r:()=>sList("lsnow"), hide:1},
+  {id:"warn", t:"Mapa d'avisos", g:"Meteocat · imatges", r:sWarn},
+  {id:"d0", t:"Avui (mapa)", g:"Dades en directe", r:()=>sDayMap(0), live:1},
+  {id:"fire0", t:"Risc d'incendi · avui", g:"Pla Alfa · Agents Rurals", r:()=>sFire(0), hide:1},
+  {id:"d1", t:"Demà (mapa)", g:"Dades en directe", r:()=>sDayMap(1), live:1},
+  {id:"fire1", t:"Risc d'incendi · demà", g:"Pla Alfa · Agents Rurals", r:()=>sFire(1), hide:1},
+  {id:"days3", t:"Previsió 3 dies", g:"Dades en directe", r:()=>sDays(2,3), live:1},
   {id:"lwkt", t:"Temperatures cap de setmana (a mà)", g:"Llista editable", r:()=>sList("lwkt"), hide:1},
-  {id:"ebre", t:"Dades riu Ebre", g:"SAIH Ebre en directe · Ulldecona a mà", r:sEbre, hide:1},
   ...WINDY.map(w=>({id:w.id, t:"Windy · "+w.t, g:"Windy incrustat", r:()=>sWindy(w), hide:1}))
 ];
 const BYID = Object.fromEntries(SLIDES.map(s=>[s.id,s]));

@@ -1123,7 +1123,7 @@ function sTmap(k){
     const nv = /^[\s–—-]*$/.test(String(val)) ? " nv" : "";
     return `${nv?leader(p,c,36,20).replace('class="obl','class="nv obl'):leader(p,c,36,20)}<div class="tpill ${k} an${topCls(rk[p.c])}${nv}" style="left:${R(c.x)}px;top:${R(c.y)}px;--d:${.2+i*.04}s"><span class="tv"><span contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="v">${esc(val)}</span>º</span><span class="tn" contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="n">${esc(p.name)}</span></div>`; }).join("");
   return `<div class="map">${k==="max" ? baseMapTerr() : baseMap()}</div><div class="ttl an"><b><span contenteditable="true" spellcheck="false" data-tm="${k}" data-f="t">${esc(d.t)}</span></b><small><span contenteditable="true" spellcheck="false" data-tm="${k}" data-f="sub">${esc(d.sub)}</span></small></div>${pills}
-  <div class="ledit lcol"><span class="lsubs">Quan: ${SUBOPT.map(s=>`<button type="button" data-tsub="${k}" data-v="${s}"${d.sub===s?' class="on"':''}>${s}</button>`).join("")}</span><button type="button" data-tfill="${k}">Omple amb les estacions (${k==="max"?"màximes d'ahir":"mínimes d'avui"})</button><button type="button" data-tclr="${k}">Buida</button></div><div class="src">Font: Meteocat (XEMA)</div>`;
+  <div class="ledit lcol"><button type="button" data-tfill="${k}">Omple amb les estacions (${k==="max"?"màximes d'ahir":"mínimes d'avui"})</button><button type="button" data-tclr="${k}">Buida</button></div><div class="src">Font: Meteocat (XEMA)</div>`;
 }
 /* temperatures extremes de les estacions XEMA: màximes del dia d'ahir i mínimes d'avui (el programa es fa a les 14 h) */
 function tPeriod(k){ const d0 = new Date(); d0.setHours(0,0,0,0); return k==="max" ? [new Date(d0.getTime()-86400e3), d0] : [d0, null]; }
@@ -1428,10 +1428,10 @@ const SLIDES = [
   {id:"lmax", t:"Temperatures màximes (a mà)", g:"Llista editable", r:()=>sList("lmax"), hide:1},
   {id:"tmin", t:"Mapa temperatures mínimes (a mà)", g:"Mapa editable · estacions", r:()=>sTmap("min"), hide:1},
   {id:"lmin", t:"Temperatures mínimes (a mà)", g:"Llista editable", r:()=>sList("lmin"), hide:1},
-  {id:"gust", t:"Ratxes de vent −24 h / +24 h", g:"Mapa en moviment · Meteocat + Open-Meteo", r:sGust},
-  {id:"wind0", t:"Ràtxes de vent · avui", g:"Dades en directe", r:()=>sWind(0), live:1, hide:1},
-  {id:"wind1", t:"Ràtxes de vent · demà", g:"Dades en directe", r:()=>sWind(1), live:1, hide:1},
-  {id:"lgust", t:"Ràtxes màximes de vent (a mà)", g:"Llista editable", r:()=>sList("lgust"), hide:1},
+  {id:"gust", t:"Mapa ratxes de vent −24 h / +24 h", g:"Mapa en moviment · Meteocat + Open-Meteo", r:sGust},
+  {id:"wind0", t:"Mapa ratxes de vent · avui", g:"Dades en directe", r:()=>sWind(0), live:1, hide:1},
+  {id:"wind1", t:"Mapa ratxes de vent · demà", g:"Dades en directe", r:()=>sWind(1), live:1, hide:1},
+  {id:"lgust", t:"Ratxes màximes de vent (a mà)", g:"Llista editable", r:()=>sList("lgust"), hide:1},
   {id:"fire0", t:"Risc d'incendi · avui", g:"Pla Alfa · Agents Rurals", r:()=>sFire(0), hide:1},
   {id:"fire1", t:"Risc d'incendi · demà", g:"Pla Alfa · Agents Rurals", r:()=>sFire(1), hide:1},
   {id:"dust", t:"Pols en suspensió · ara → demà", g:"Mapa en moviment · Copernicus CAMS", r:sDust, hide:1},

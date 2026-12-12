@@ -313,6 +313,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sbar .sl0{left:0}.sbar .sl1{left:50%;translate:-50% 0}.sbar .sl2{right:0}
 .lbox{position:absolute;left:64px;top:196px;width:1110px;height:640px;display:flex;box-shadow:0 12px 30px rgba(13,36,64,.25);border-radius:8px;overflow:hidden}
 .lbox.wsub{top:236px}
+#app.present .nv{display:none}
 .lbox .limg{position:relative;inset:auto;width:165px;flex:none;border:0;background:#ccc;border-radius:0}
 .lbox .limg svg{display:block}
 #app.present .drop.limg{visibility:visible}
@@ -727,7 +728,7 @@ function sObs(){
   if(!XST || !XOBS) return title("Pluja recollida", per) + `<div class="nodata">Carregant les estacions del Meteocat…</div>`;
   // mateix disseny que el mapa de pluja d'avui + acumulada, però només amb la pluja del període
   const NAME = {X5:"Els Ports", US:"Les Cases d'Alcanar", DL:"Illa de Buda", UW:"La Ràpita", VC:"Riba-roja d'Ebre"};
-  const pts = XST.map(s=>{ const [x,y]=P(s.lon,s.lat); let n = NAME[s.c] || s.m || s.n; n = n.charAt(0).toUpperCase()+n.slice(1); return {s,x,y,n,w:n.length*13+118,h:42}; }).sort((a,b)=>a.y-b.y);
+  const pts = XST.filter(s=>XOBS.sum[s.c]!=null).map(s=>{ const [x,y]=P(s.lon,s.lat); let n = NAME[s.c] || s.m || s.n; n = n.charAt(0).toUpperCase()+n.slice(1); return {s,x,y,n,w:n.length*13+118,h:42}; }).sort((a,b)=>a.y-b.y);
   const pos = placeLabels(pts, 40, 19);
   const rk = topRank(pts.map(p=>({c:p.s.c, v:XOBS.sum[p.s.c]||0})), "c", true, 0.1);
   const pins = pts.map((p,i)=>{ const c = pos[i]; const v = XOBS.sum[p.s.c]||0;
@@ -744,7 +745,7 @@ function sRain(off){
 
 function sWind(off){
   if(!W) return title("Ràtxes de vent") + NO();
-  const vals = COMARQUES.map((c,i)=>{ const L=W[i]; const [x,y]=P(...(c.vat||c.at)); const g=dly(L,"wind_gusts_10m_max",off); const d=dly(L,"wind_direction_10m_dominant",off);
+  const vals = COMARQUES.map((c,i)=>{ const L=W[i]; const [x,y]=P(...(c.vat||c.at)); const g=dly(L,"wind_gusts_10m_max",off); const d=dly(L,"wind_direction_10m_dominant",off); if(g==null) return "";
     // mateix disseny que el mapa de ratxes en moviment: caixa del color de l'escala Windy + fletxa + km/h, i el nom del vent a sota
     return `<div class="gwrap an" style="left:${R(x)}px;top:${R(y)}px;--d:${.3+i*.12}s"><div class="gbig st" style="background:${g==null?"#7d8fa3":gustCss(g)}">${d!=null?`<svg class="ga" viewBox="-10 -10 20 20" width="34" height="34" style="transform:rotate(${(d+180)%360}deg)"><path d="M0 -9 L6 6 L0 2.5 L-6 6 Z" fill="#fff"/></svg>`:""}<b>${T(g)}</b><small>km/h</small></div><span class="gname">${esc(VENTS[dirTxt(d)]||"")}</span></div>`; }).join("");
   return `<div class="map">${baseMap()}</div><canvas class="gfield" width="1920" height="1080"></canvas><canvas class="gpart" width="1920" height="1080"></canvas>${seaWaves(off)}${title("Ràtxes màximes · "+relName(off), longDate(off))}${sideLegend("Ràtxes", WIND_S, "km/h", 206)}${vals}<div class="src fd" style="--d:1s">Font: Open-Meteo</div>`;
@@ -850,13 +851,13 @@ function sWindy(w){ return `<div class="frame"><div class="wait">Carregant el Wi
 function sMeteocat(){ return `${mosaic()}${title("Previsió a 8 dies","Tortosa")}<div class="frame an" style="top:330px;bottom:auto;height:300px;background:#fff;--d:.1s"><iframe data-src="https://static-m.meteo.cat/ginys/municipal8d?location=431554&language=ca&color=2c3e50&tempFormat=%C2%BAC&target=_blank" title="Meteocat 8 dies"></iframe></div><div class="src">Font: Meteocat</div>`; }
 function sCam(c){ return `<div class="cam"><a name="windy-webcam-timelapse-player" data-id="${c.id}" data-play="day" data-loop="0" data-auto-play="0" data-force-full-screen-on-overlay-play="0" data-interactive="1" href="https://windy.com/webcams/${c.id}" target="_blank">${esc(c.d)}</a></div>${camTag(c.town,c.t,"Càmera en directe")}<span class="fsrc">Font: Windy Webcams</span>`; }
 
-function sEport(c){ return `<div class="cam"><video muted playsinline autoplay data-hls="${esc(c.url)}" data-crop="${c.crop}" style="width:100%;height:100%;object-fit:cover;background:#0d1b2b"></video><div class="wait camwait">Connectant amb la càmera…</div></div>${camTag(c.town,c.t,c.sub||"")}<span class="fsrc">Font: www.e-ports.cat</span>`; }
+function sEport(c){ return `<div class="cam"><video muted playsinline autoplay data-cam="${c.id}" data-hls="${esc(c.url)}" data-crop="${c.crop}" style="width:100%;height:100%;object-fit:cover;background:#0d1b2b"></video><div class="wait camwait">Connectant amb la càmera…</div></div>${camTag(c.town,c.t,c.sub||"")}<span class="fsrc">Font: www.e-ports.cat</span>`; }
 function camTagInner(town,t,sub){ const c = loc(town)?.current; return `<div class="ct1"><span class="cn">${esc(t)}</span>${c?`<span class="ctp">${icon(c.weather_code,!!c.is_day,84)}${T(c.temperature_2m)}<sup>ºC</sup></span>`:""}${c&&c.wind_speed_10m!=null?`<span class="cwd" style="background:${gustCss(c.wind_speed_10m)}"><svg viewBox="-10 -10 20 20" width="42" height="42" style="transform:rotate(${((c.wind_direction_10m??0)+180)%360}deg)"><path d="M0 -9 L6 6 L0 2.5 L-6 6 Z" fill="#fff"/></svg><b>${T(c.wind_speed_10m)}</b><small>km/h</small></span>`:""}</div>${sub?`<span class="csub">${esc(sub)}</span>`:""}`; }
 function camTag(town,t,sub){ return `<div class="ctag an" data-cam-town="${esc(town)}" data-t="${esc(t)}" data-sub="${esc(sub)}" style="--d:.2s">${camTagInner(town,t,sub)}</div>`; }
 const hlsMap = new Map();
 function startVideo(v){
   if(!v || hlsMap.has(v)) return; const url = v.dataset.hls; const w = v.parentElement.querySelector(".camwait");
-  const ok = () => { if(w) w.style.display="none"; }; const bad = () => { if(w){ w.style.display="grid"; w.textContent="La càmera no respon ara mateix"; } };
+  const ok = () => { if(w) w.style.display="none"; }; const bad = () => { if(w){ w.style.display="grid"; w.textContent="La càmera no respon ara mateix"; } if(v.dataset.cam && !CAMBAD.has(v.dataset.cam)){ CAMBAD.add(v.dataset.cam); camRepick(); } };
   v.addEventListener("playing", ok); v.addEventListener("loadedmetadata", ()=>fitCrop(v)); v.addEventListener("resize", ()=>fitCrop(v));
   if(window.Hls && Hls.isSupported()){ const h = new Hls({liveSyncDurationCount:2, manifestLoadingMaxRetry:4}); h.on(Hls.Events.ERROR,(e,d)=>{ if(d.fatal){ bad(); try{h.destroy();}catch(_){} hlsMap.delete(v); } }); h.loadSource(url); h.attachMedia(v); h.on(Hls.Events.MANIFEST_PARSED,()=>v.play().catch(()=>{})); hlsMap.set(v,h); }
   else if(v.canPlayType("application/vnd.apple.mpegurl")){ v.src=url; v.play().catch(()=>{}); hlsMap.set(v,null); v.addEventListener("error",bad); }
@@ -1115,7 +1116,8 @@ function sTmap(k){
   const pos = placeLabels(pts, 36, 20);
   const rk = topRank(pts.map(p=>({c:p.c, v:parseFloat(String(d.v[p.c]??"").replace("−","-").replace(",","."))})), "c", k==="max");
   const pills = pts.map((p,i)=>{ const c = pos[i]; const val = d.v[p.c] ?? "–";
-    return `${leader(p,c,36,20)}<div class="tpill ${k} an${topCls(rk[p.c])}" style="left:${R(c.x)}px;top:${R(c.y)}px;--d:${.2+i*.04}s"><span class="tv"><span contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="v">${esc(val)}</span>º</span><span class="tn" contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="n">${esc(p.name)}</span></div>`; }).join("");
+    const nv = /^[\s–—-]*$/.test(String(val)) ? " nv" : "";
+    return `${nv?leader(p,c,36,20).replace('class="obl','class="nv obl'):leader(p,c,36,20)}<div class="tpill ${k} an${topCls(rk[p.c])}${nv}" style="left:${R(c.x)}px;top:${R(c.y)}px;--d:${.2+i*.04}s"><span class="tv"><span contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="v">${esc(val)}</span>º</span><span class="tn" contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="n">${esc(p.name)}</span></div>`; }).join("");
   return `<div class="map">${k==="max" ? baseMapTerr() : baseMap()}</div><div class="ttl an"><b><span contenteditable="true" spellcheck="false" data-tm="${k}" data-f="t">${esc(d.t)}</span></b><small><span contenteditable="true" spellcheck="false" data-tm="${k}" data-f="sub">${esc(d.sub)}</span></small></div>${pills}
   <div class="ledit lcol"><button type="button" data-tfill="${k}">Omple amb les estacions (${k==="max"?"màximes d'ahir":"mínimes d'avui"})</button><button type="button" data-tclr="${k}">Buida</button></div><div class="src">Font: Meteocat (XEMA)</div>`;
 }
@@ -1168,7 +1170,7 @@ function sAcc(){
   const ed = `<div class="ledit lcol"><label style="font-size:22px;color:#fff;background:#24384f;padding:8px 12px;border-radius:8px">Dies acumulats: <input type="number" min="1" max="15" value="${days}" data-accdays style="width:70px;font-size:22px"></label></div>`;
   if(!ACC || !XST) return `${title("Pluja d'avui")}<div class="nodata">Carregant les estacions del Meteocat…</div>${ed}`;
   const NAME = {X5:"Els Ports", US:"Les Cases d'Alcanar", DL:"Illa de Buda", UW:"La Ràpita", VC:"Riba-roja d'Ebre"};
-  const pts = XST.map(s=>{ const [x,y]=P(s.lon,s.lat); let n = NAME[s.c] || s.m || s.n; n = n.charAt(0).toUpperCase()+n.slice(1); return {s,x,y,n,w:n.length*13+118,h:82}; }).sort((a,b)=>a.y-b.y);
+  const pts = XST.filter(s=>ACC.sa[s.c]!=null).map(s=>{ const [x,y]=P(s.lon,s.lat); let n = NAME[s.c] || s.m || s.n; n = n.charAt(0).toUpperCase()+n.slice(1); return {s,x,y,n,w:n.length*13+118,h:82}; }).sort((a,b)=>a.y-b.y);
   const pos = placeLabels(pts, 40, 19);
   // destaca la pluja d'avui; si avui no ha plogut enlloc, l'acumulada
   let rk = topRank(pts.map(p=>({c:p.s.c, v:ACC.sd[p.s.c]||0})), "c", true, 0.1);
@@ -1310,7 +1312,7 @@ function flowRun(sl, F, XY, o){
         if(p.age>90 || !test.isPointInPath(clip,p.x,p.y)) spawn(p); }
       pg.stroke(); pg.restore(); }
     pills.forEach((el,k)=>{ const i = +el.dataset.i, v = vals[i]; const txt = v ? (o.fmt ? o.fmt(v.g) : String(Math.round(v.g))) : "–"; const key = txt+"|"+(v&&v.d!=null?Math.round(v.d/10):"");
-      if(key!==last[k]){ last[k]=key; el.querySelector("b").textContent = txt; el.style.background = v ? `rgb(${col(v.g).join(",")})` : "#7d8fa3"; const a = el.querySelector(".ga"); if(a){ a.style.display = v&&v.d!=null ? "" : "none"; if(v&&v.d!=null) a.style.transform = `rotate(${(v.d+180)%360}deg)`; } } });
+      if(key!==last[k]){ last[k]=key; el.querySelector("b").textContent = txt; el.style.background = v ? `rgb(${col(v.g).join(",")})` : "#7d8fa3"; el.style.visibility = v ? "" : "hidden"; const a = el.querySelector(".ga"); if(a){ a.style.display = v&&v.d!=null ? "" : "none"; if(v&&v.d!=null) a.style.transform = `rotate(${(v.d+180)%360}deg)`; } } });
     if(sd && N>1){ const fr = F[Math.round(ti)], dd = new Date(fr.t);
       sd.textContent = `${DIES[dd.getDay()]} ${String(dd.getHours()).padStart(2,"0")}:00` + (o.noFc && !fr.past ? " · previsió no disponible" : "");
       if(sk && !o.fixedTag){ sk.textContent = fr.past ? "Observat" : "Previsió"; sk.classList.toggle("fc", !fr.past); }
@@ -1441,12 +1443,31 @@ const SLIDES = [
 ];
 const BYID = Object.fromEntries(SLIDES.map(s=>[s.id,s]));
 // a cada càrrega: 2 càmeres e-ports a l'atzar de comarques diferents (la resta s'amaguen; es poden activar a mà)
-(function pickCams(){
-  const pool = EPORTS.filter(c=>!c.norand), sh = pool.slice().sort(()=>Math.random()-.5);
-  const a = sh[0], b = sh.find(c=>c.com!==a.com);
-  const keep = new Set([a, b].filter(Boolean).map(c=>"ep-"+c.id));
+// càmeres e-ports: 2 a l'atzar PER DIA (mateixa tria tot el dia i a tots els ordinadors), de comarques diferents,
+// mai Tortosa i Roquetes juntes, i saltant les que no responen
+const CAMBAD = new Set();
+const CAMORD = (()=>{ const d = new Date(); let a = (d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate())*2654435761>>>0;
+  const r = ()=>{ a = a+0x6D2B79F5|0; let x = Math.imul(a^a>>>15, 1|a); x = x+Math.imul(x^x>>>7, 61|x)^x; return ((x^x>>>14)>>>0)/4294967296; };
+  const p = EPORTS.filter(c=>!c.norand); for(let i=p.length-1;i>0;i--){ const j = Math.floor(r()*(i+1)); [p[i],p[j]] = [p[j],p[i]]; } return p; })();
+const camTR = c => /Tortosa|Roquetes/.test(c.town+" "+(c.sub||""));
+function pickCams(){
+  let ok = CAMORD.filter(c=>!CAMBAD.has(c.id)); if(!ok.length) ok = CAMORD;
+  const a = ok[0], b = ok.find(c=>c!==a && c.com!==a.com && !(camTR(a)&&camTR(c)));
+  const keep = new Set([a,b].filter(Boolean).map(c=>"ep-"+c.id));
   EPORTS.forEach(c=>{ st.hidden["ep-"+c.id] = !keep.has("ep-"+c.id); });
-})();
+}
+pickCams();
+function camRepick(){
+  const sig = () => EPORTS.map(c=>st.hidden["ep-"+c.id]?0:1).join(""), before = sig(); pickCams(); if(sig()===before) return;
+  try{ renderList(); }catch(e){}
+  const id = order()[cur]; if(isHidden(id) && $("#app")?.classList.contains("present")){ const v = visibleIds(); show(v.find(x=>order().indexOf(x)>cur) || v[0]); }
+}
+async function camProbe(){
+  await Promise.all(CAMORD.map(async c=>{ try{ const ctl = new AbortController(), tm = setTimeout(()=>ctl.abort(), 10000);
+    const r = await fetch(c.url, {signal:ctl.signal, cache:"no-store"}); clearTimeout(tm); const tx = r.ok ? await r.text() : "";
+    if(!/#EXTM3U/.test(tx)) CAMBAD.add(c.id); }catch(e){ CAMBAD.add(c.id); } }));
+  camRepick();
+}
 if(!st.mig3){ Object.values(st.lists||{}).forEach(l=>{ if(Array.isArray(l.rows) && l.rows.length>3) l.rows = l.rows.slice(0,3); }); st.mig3 = 1; try{ save(); }catch(e){} }
 function order(){ return SLIDES.map(s=>s.id); } // ordre fix: el del programa (amagar una pàgina no la mou)
 const isHidden = id => st.hidden[id] ?? !!BYID[id].hide;
@@ -1718,7 +1739,7 @@ async function syncLoad(force=false){
     if(!force && REMOTE && REMOTE.at === cfg.at) return false;      // sense canvis
     if(!EMISSIO && (st.localAt||0) > cfg.at && !force) { REMOTE = cfg; syncSt("Tens canvis sense desar per a l'emissió"); return false; }
     for(const [k,info] of Object.entries(cfg.imgs||{})){ if(REMOTE?.imgs?.[k]?.h === info.h && st.imgs?.[k]) continue; const im = await ghGet(info.f); if(im){ st.imgs = st.imgs||{}; st.imgs[k] = im.text; } }
-    Object.entries(cfg.st||{}).forEach(([k,v])=>{ st[k] = v; });
+    Object.entries(cfg.st||{}).forEach(([k,v])=>{ st[k] = v; }); pickCams();
     REMOTE = cfg; st.syncAt = cfg.at; try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){}
     const keepId = order()[cur]; build(); renderList?.(); cur = Math.max(0, order().indexOf(keepId)); show(order()[cur]);
     syncSt("☁ Configuració de l'emissió carregada ("+new Date(cfg.at).toLocaleString("ca",{weekday:"short",hour:"2-digit",minute:"2-digit"})+")");
@@ -1740,6 +1761,7 @@ fit();
   await syncLoad(EMISSIO);                 // l'emissió sempre agafa el que ha desat la periodista
   if(EMISSIO){ present(true); show(visibleIds()[0] || order()[0]); setInterval(()=>syncLoad(), 60*1000); }
   load();
+  camProbe();                              // treu les càmeres que no responen
 })();
 loadRelief();
 setInterval(load, 30*60*1000);

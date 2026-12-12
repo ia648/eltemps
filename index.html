@@ -313,7 +313,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sbar .sl0{left:0}.sbar .sl1{left:50%;translate:-50% 0}.sbar .sl2{right:0}
 .lbox{position:absolute;left:64px;top:196px;width:1110px;height:640px;display:flex;box-shadow:0 12px 30px rgba(13,36,64,.25);border-radius:8px;overflow:hidden}
 .lbox.wsub{top:236px}
+.lbox.wsub~.ledit:not(.lcol){top:890px}
 #app.present .nv{display:none}
+.lsubs{display:flex;align-items:center;gap:6px;font-size:20px;color:#fff;background:#24384f;padding:6px 10px;border-radius:8px}
+.lsubs button{opacity:.75}.lsubs button.on{opacity:1;background:#2f7fd0;color:#fff}
 .lbox .limg{position:relative;inset:auto;width:165px;flex:none;border:0;background:#ccc;border-radius:0}
 .lbox .limg svg{display:block}
 #app.present .drop.limg{visibility:visible}
@@ -1031,14 +1034,15 @@ const ILL = {
   frost:`<defs><linearGradient id="ifr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e4f8a"/><stop offset=".6" stop-color="#5fa0d8"/><stop offset="1" stop-color="#d5ecfb"/></linearGradient></defs><rect width="165" height="635" fill="url(#ifr)"/><g class="rays" style="transform-origin:82px 260px" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9">${[0,60,120].map(a=>`<g transform="rotate(${a} 82 260)"><line x1="82" y1="190" x2="82" y2="330"/><path d="M82 210 l-14 -14 M82 210 l14 -14 M82 310 l-14 14 M82 310 l14 14" fill="none"/></g>`).join("")}</g><g fill="#fff" opacity=".8">${Array.from({length:30},(_,i)=>`<circle class="fl" style="animation-delay:${-(i%8)*.4}s" cx="${(i*43)%165}" cy="${380+(i*37)%240}" r="${1.5+(i%3)}"/>`).join("")}</g>`
 };
 const LISTS = {
-  lgust:{t:"Ràtxes màximes de vent", sub:"", u:" km/h", c:"#bf3f3a", img:"wind", rows:[["0","Població"],["0","Població"],["0","Població"]]},
-  lrain:{t:"Pluja", sub:"", u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lgust:{t:"Ràtxes màximes de vent", sub:"Avui", u:" km/h", c:"#bf3f3a", img:"wind", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lrain:{t:"Pluja", sub:"Avui", u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lrainacc:{t:"Pluja acumulada temporal", nosub:1, u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
-  lsnow:{t:"Neu", sub:"", u:" cm", c:"#7fa9d6", img:"snow", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lsnow:{t:"Neu", sub:"Avui", u:" cm", c:"#7fa9d6", img:"snow", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lwkt:{t:"Temperatures cap de setmana", sub:"", two:1, img:"flowers", rows:[["0","0","Població"],["0","0","Població"],["0","0","Població"]]},
   lmax:{t:"Temperatures màximes", sub:"Ahir", u:"º", c:"#d9443a", img:"sun", tfill:"max", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lmin:{t:"Temperatures mínimes", sub:"Avui", u:"º", c:"#2f7fd0", img:"frost", tfill:"min", rows:[["0","Població"],["0","Població"],["0","Població"]]}
 };
+const SUBOPT = ["Avui","Ahir","Últimes 24 h","Cap de setmana"];
 function listData(id){ const L = LISTS[id]; const s = (st.lists||{})[id]; return { t: s?.t ?? L.t, sub: L.nosub ? "" : (s?.sub ?? L.sub), rows: s?.rows ?? L.rows.map(r=>r.slice()) }; }
 function listSave(id, d){ st.lists = st.lists||{}; st.lists[id] = d; save(); }
 function sList(id){
@@ -1049,7 +1053,7 @@ function sList(id){
     : `<div class="lrow an" style="--d:${.2+i*.08}s"><span class="lv" style="background:${L.c}">${ce(0,i,r[0])}${L.u.startsWith(" ")?"&nbsp;":""}${esc(L.u.trim())}</span>${ce(1,i,r[1],"lname")}</div>`).join("");
   return `${mosaic()}<div class="ttl an"><b>${`<span contenteditable="true" spellcheck="false" data-l="${id}" data-f="t">${esc(d.t)}</span>`}</b>${(!L.nosub&&(d.sub||!$("#app")?.classList.contains("present")))?`<small><span contenteditable="true" spellcheck="false" data-l="${id}" data-f="sub">${esc(d.sub)}</span></small>`:""}</div>
   <div class="lbox an${L.two?" two":""}${(!L.nosub&&(d.sub||!$("#app")?.classList.contains("present")))?" wsub":""}" style="--d:.1s"><div class="drop limg${src?" has":""}" data-key="${k}" title="Clica, arrossega o enganxa una imatge per canviar-la">${src?`<img alt="" src="${src}">`:`<svg class="wi" viewBox="0 0 165 635" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">${ILL[L.img]}</svg>`}</div><div class="lrows">${rows}</div></div>
-  <div class="ledit"><button type="button" data-ladd="${id}">+ Fila</button><button type="button" data-ldel="${id}">− Fila</button>${L.fill?`<button type="button" data-lfill="${id}">Omple amb la pluja recollida</button>`:""}${L.tfill?`<button type="button" data-ltfill="${L.tfill}">Omple amb les estacions (${L.tfill==="max"?"màximes d'ahir":"mínimes d'avui"})</button>`:""}${src?`<button type="button" data-limg="${id}">Imatge per defecte</button>`:""}</div>
+  <div class="ledit">${L.nosub?"":`<span class="lsubs">Quan: ${SUBOPT.map(s=>`<button type="button" data-lsub="${id}" data-v="${s}"${d.sub===s?' class="on"':''}>${s}</button>`).join("")}</span>`}<button type="button" data-ladd="${id}">+ Fila</button><button type="button" data-ldel="${id}">− Fila</button>${L.fill?`<button type="button" data-lfill="${id}">Omple amb la pluja recollida</button>`:""}${L.tfill?`<button type="button" data-ltfill="${L.tfill}">Omple amb les estacions (${L.tfill==="max"?"màximes d'ahir":"mínimes d'avui"})</button>`:""}${src?`<button type="button" data-limg="${id}">Imatge per defecte</button>`:""}</div>
   <div class="src">Font: Meteocat</div>`;
 }
 
@@ -1119,7 +1123,7 @@ function sTmap(k){
     const nv = /^[\s–—-]*$/.test(String(val)) ? " nv" : "";
     return `${nv?leader(p,c,36,20).replace('class="obl','class="nv obl'):leader(p,c,36,20)}<div class="tpill ${k} an${topCls(rk[p.c])}${nv}" style="left:${R(c.x)}px;top:${R(c.y)}px;--d:${.2+i*.04}s"><span class="tv"><span contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="v">${esc(val)}</span>º</span><span class="tn" contenteditable="true" spellcheck="false" data-tm="${k}" data-c="${p.c}" data-f="n">${esc(p.name)}</span></div>`; }).join("");
   return `<div class="map">${k==="max" ? baseMapTerr() : baseMap()}</div><div class="ttl an"><b><span contenteditable="true" spellcheck="false" data-tm="${k}" data-f="t">${esc(d.t)}</span></b><small><span contenteditable="true" spellcheck="false" data-tm="${k}" data-f="sub">${esc(d.sub)}</span></small></div>${pills}
-  <div class="ledit lcol"><button type="button" data-tfill="${k}">Omple amb les estacions (${k==="max"?"màximes d'ahir":"mínimes d'avui"})</button><button type="button" data-tclr="${k}">Buida</button></div><div class="src">Font: Meteocat (XEMA)</div>`;
+  <div class="ledit lcol"><span class="lsubs">Quan: ${SUBOPT.map(s=>`<button type="button" data-tsub="${k}" data-v="${s}"${d.sub===s?' class="on"':''}>${s}</button>`).join("")}</span><button type="button" data-tfill="${k}">Omple amb les estacions (${k==="max"?"màximes d'ahir":"mínimes d'avui"})</button><button type="button" data-tclr="${k}">Buida</button></div><div class="src">Font: Meteocat (XEMA)</div>`;
 }
 /* temperatures extremes de les estacions XEMA: màximes del dia d'ahir i mínimes d'avui (el programa es fa a les 14 h) */
 function tPeriod(k){ const d0 = new Date(); d0.setHours(0,0,0,0); return k==="max" ? [new Date(d0.getTime()-86400e3), d0] : [d0, null]; }
@@ -1567,6 +1571,11 @@ stage.addEventListener("input", e=>{ const k=e.target.dataset?.txt; if(k){ st.tx
 stage.addEventListener("keydown", e=>{ if((e.target.dataset?.l!==undefined || e.target.dataset?.e!==undefined || e.target.dataset?.tm!==undefined) && e.key==="Enter"){ e.preventDefault(); e.target.blur(); } });
 stage.addEventListener("click", e=>{
   const eb = e.target.closest("[data-ebrefill]"); if(eb){ e.stopPropagation(); eb.textContent="Llegint…"; ebreFill(); return; }
+  const sb = e.target.closest("[data-lsub],[data-tsub]");
+  if(sb){ e.stopPropagation(); const v = sb.dataset.v;
+    if(sb.dataset.lsub){ const id = sb.dataset.lsub, d = listData(id); d.sub = v; listSave(id,d); const el=document.getElementById("sl-"+id); el.querySelector(".inner").innerHTML = sList(id); }
+    else { const k = sb.dataset.tsub, d = tmapD(k); d.sub = v; tmapSave(k,d); const el=document.getElementById("sl-t"+k); el.querySelector(".inner").innerHTML = sTmap(k); }
+    return; }
   const tb = e.target.closest("[data-tfill],[data-tclr]");
   if(tb){ e.stopPropagation(); const k = tb.dataset.tfill||tb.dataset.tclr; const redraw = ()=>{ const el=document.getElementById("sl-t"+k); el.querySelector(".inner").innerHTML = sTmap(k); el.classList.remove("on"); void el.offsetWidth; el.classList.add("on"); };
     if(tb.dataset.tclr){ const d=tmapD(k); d.v={}; tmapSave(k,d); redraw(); } else { tb.textContent="Carregant…"; tmapFill(k).then(redraw).catch(()=>{ tb.textContent="No s'han pogut carregar les dades"; }); } return; }

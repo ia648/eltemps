@@ -1424,19 +1424,18 @@ const SLIDES = [
   {id:"wind0", t:"Ràtxes de vent · avui", g:"Dades en directe", r:()=>sWind(0), live:1, hide:1},
   {id:"wind1", t:"Ràtxes de vent · demà", g:"Dades en directe", r:()=>sWind(1), live:1, hide:1},
   {id:"lgust", t:"Ràtxes màximes de vent (a mà)", g:"Llista editable", r:()=>sList("lgust"), hide:1},
+  {id:"warn", t:"Mapa d'avisos", g:"Meteocat · imatges", r:sWarn},
+  {id:"fire0", t:"Risc d'incendi · avui", g:"Pla Alfa · Agents Rurals", r:()=>sFire(0), hide:1},
+  {id:"fire1", t:"Risc d'incendi · demà", g:"Pla Alfa · Agents Rurals", r:()=>sFire(1), hide:1},
   {id:"dust", t:"Pols en suspensió · ara → demà", g:"Mapa en moviment · Copernicus CAMS", r:sDust, hide:1},
   {id:"obs", t:"Mapa de pluja d'avui", g:"Meteocat XEMA en directe", r:sObs, live:1},
   {id:"acc", t:"Mapa pluja d'avui + acumulada", g:"Meteocat XEMA en directe", r:sAcc, live:1},
   {id:"lrain", t:"Pluja (a mà)", g:"Llista editable", r:()=>sList("lrain"), hide:1},
   {id:"lrainacc", t:"Pluja acumulada temporal (a mà)", g:"Llista editable", r:()=>sList("lrainacc"), hide:1},
   {id:"lsnow", t:"Neu (a mà)", g:"Llista editable", r:()=>sList("lsnow"), hide:1},
-  {id:"warn", t:"Mapa d'avisos", g:"Meteocat · imatges", r:sWarn},
   {id:"d0", t:"Avui (mapa)", g:"Dades en directe", r:()=>sDayMap(0), live:1},
-  {id:"fire0", t:"Risc d'incendi · avui", g:"Pla Alfa · Agents Rurals", r:()=>sFire(0), hide:1},
   {id:"d1", t:"Demà (mapa)", g:"Dades en directe", r:()=>sDayMap(1), live:1},
-  {id:"fire1", t:"Risc d'incendi · demà", g:"Pla Alfa · Agents Rurals", r:()=>sFire(1), hide:1},
   {id:"days3", t:"Previsió 3 dies", g:"Dades en directe", r:()=>sDays(2,3), live:1},
-  {id:"lwkt", t:"Temperatures cap de setmana (a mà)", g:"Llista editable", r:()=>sList("lwkt"), hide:1},
   ...WINDY.map(w=>({id:w.id, t:"Windy · "+w.t, g:"Windy incrustat", r:()=>sWindy(w), hide:1}))
 ];
 const BYID = Object.fromEntries(SLIDES.map(s=>[s.id,s]));

@@ -1452,7 +1452,7 @@ function muniMap(vals, colFn, labFn, ttl, sub, leg, src, note){
   const geo = FIRE.geo || {}, C = FIRE.geo ? muniCentres() : {};
   const polys = Object.entries(geo).map(([n,d])=>{ const v = vals[n], c = v==null ? null : colFn(v); return `<path d="${d}" fill="${c||"#9aa7b4"}" fill-opacity="${c==="none"?0:c?.88:.4}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"><title>${esc(n)}</title></path>`; }).join("");
   const want = new Set(MLAB.map(nrm));
-  const labs = labFn ? Object.keys(geo).filter(n=>want.has(nrm(n)) && vals[n]!=null && C[n] && labFn(vals[n])!=null).map((n,i)=>`<div class="mlab an" style="left:${R(C[n].x)}px;top:${R(C[n].y)}px;--d:${.3+i*.03}s"><b>${labFn(vals[n])}</b><span>${esc(n)}</span></div>`).join("") : "";
+  const labs = labFn ? Object.keys(geo).filter(n=>want.has(nrm(n)) && vals[n]!=null && C[n] && labFn(vals[n])!=null).map((n,i)=>`<div class="mlab an" style="left:${R(C[n].x)}px;top:${R(C[n].y)}px;--d:${.3+i*.03}s"><b>${labFn(vals[n])}</b><span>${esc(n.charAt(0).toUpperCase()+n.slice(1))}</span></div>`).join("") : "";
   const wait = !FIRE.geo || !MUNI ? `<div class="fnote">Carregant les dades per municipis…</div>` : (note||"");
   return `<div class="map">${baseMap()}</div><svg class="fmuni" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">${polys}</svg>${labs}${title(ttl, sub)}${leg}${wait}<span class="fsrc">${src}</span>`;
 }

@@ -1448,7 +1448,7 @@ const SLIDES = [
   {id:"d0", t:"Avui (mapa)", g:"Dades en directe", r:()=>sDayMap(0), live:1},
   {id:"d1", t:"Demà (mapa)", g:"Dades en directe", r:()=>sDayMap(1), live:1},
   {id:"days3", t:"Previsió 3 dies", g:"Dades en directe", r:()=>sDays(2,3), live:1},
-  ...WINDY.map(w=>({id:w.id, t:"Windy · "+w.t, g:"Windy incrustat", r:()=>sWindy(w), hide:1}))
+  ...WINDY.filter(w=>["w-uv","w-snow"].includes(w.id)).map(w=>({id:w.id, t:"Windy · "+w.t, g:"Windy incrustat", r:()=>sWindy(w), hide:1}))
 ];
 const BYID = Object.fromEntries(SLIDES.map(s=>[s.id,s]));
 // a cada càrrega: 2 càmeres e-ports a l'atzar de comarques diferents (la resta s'amaguen; es poden activar a mà)

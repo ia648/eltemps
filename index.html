@@ -390,6 +390,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sleg .sl-r i{width:42px;height:28px;border-radius:6px;box-shadow:inset 0 0 0 2px rgba(13,36,64,.25)}
 .sleg .sl-r b{margin-left:auto;font-size:22px;background:#e6eef6;padding:0 9px;border-radius:6px}
 .fmuni{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.mlab{position:absolute;z-index:3;translate:-50% -50%;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.mlab b{background:#fff;color:#14243a;font-size:30px;font-weight:900;line-height:1;padding:5px 10px;border-radius:8px;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.mlab span{margin-top:3px;font-size:18px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8),0 0 6px rgba(0,0,0,.5)}
 .flegend{position:absolute;left:64px;top:300px;z-index:4;background:rgba(15,27,42,.8);padding:12px 16px;border-radius:10px;display:flex;flex-direction:column;gap:8px;min-width:250px}
 .flegend .fl-t{color:#fff;font-size:24px;font-weight:800}
 .flegend .fl-r{display:flex;align-items:center;gap:10px;color:#fff;font-size:24px;font-weight:600}
@@ -1418,6 +1421,54 @@ function sFire(off){
   return `<div class="map">${baseMap()}</div><svg class="fmuni" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">${firePolys(off)}</svg>${title("Risc d'incendi · "+relName(off), longDate(off))}${fireLeg(off)}${fireNote(off)}<span class="fsrc">Font: Pla Alfa · Agents Rurals (Generalitat)</span>`;
 }
 async function fireStart(sl, off){ flowStop(); await loadFireP(); } // sense vent: només els nivells del Pla Alfa
+/* ---- mapes per municipis (colors com el risc d'incendi): temperatures previstes, índex UV i neu de les últimes 24 h ---- */
+const TEMP_S = [[-5,"#8d67b3"],[0,"#5b8fd0"],[5,"#4fb0c6"],[10,"#5fbf96"],[15,"#a8cc5c"],[20,"#e6cf5a"],[25,"#eaa043"],[30,"#e0663a"],[35,"#c0333b"],[40,"#8e1f4a"]], tempRGB = scaleRGB(TEMP_S);
+const UVC = [[0,"Baix","#4eb400"],[3,"Moderat","#f7e400"],[6,"Alt","#f88700"],[8,"Molt alt","#d8001d"],[11,"Extrem","#6b49c8"]];
+const SNC = [[0.1,"Menys de 2 cm","#cfe3f5"],[2,"De 2 a 5 cm","#8fbfe8"],[5,"De 5 a 10 cm","#4f8fd6"],[10,"De 10 a 20 cm","#3a5cb8"],[20,"Més de 20 cm","#6a3fa8"]];
+const MLAB = ["Tortosa","Amposta","Gandesa","Móra d'Ebre","Alcanar","Deltebre","Ulldecona","Horta de Sant Joan","Flix","L'Ametlla de Mar","La Sénia","Batea","Mas de Barberans","El Perelló","Roquetes","Ascó"];
+const nrm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[’']/g,"'").trim();
+let MUNI = null, MUNIP = null;
+function muniCentres(){ const out = {}; Object.entries(FIRE.geo||{}).forEach(([n,d])=>{ let best = null;
+    d.split("Z").filter(Boolean).forEach(r=>{ const v = (r.match(/-?\d+(\.\d+)?/g)||[]).map(Number); if(v.length<6) return; let A=0,cx=0,cy=0; for(let i=0;i<v.length;i+=2){ const j=(i+2)%v.length, x0=v[i],y0=v[i+1],x1=v[j],y1=v[j+1], c=x0*y1-x1*y0; A+=c; cx+=(x0+x1)*c; cy+=(y0+y1)*c; } if(!A) return; const o={a:Math.abs(A/2), x:cx/(3*A), y:cy/(3*A)}; if(!best||o.a>best.a) best=o; });
+    if(best) out[n] = best; }); return out; }
+function loadMuniP(){ if(!MUNIP || (MUNI && Date.now()-MUNI.at > 60*60e3)) MUNIP = loadMuni().catch(e=>{ console.error("municipis", e); }); return MUNIP; }
+async function loadMuni(){
+  await loadFireP(); if(!FIRE.geo) return null;
+  const CK = "canalte-muni-v1", now = Date.now(); let o = null;
+  try{ o = JSON.parse(localStorage.getItem(CK)||"null"); if(o && (now-o.at > 3600e3 || o.day!==new Date().toDateString())) o = null; }catch(e){}
+  if(!o){ const C = muniCentres(), names = Object.keys(C), [a,b,c,d] = MAP.bbox;
+    const lon = names.map(n=>(a+C[n].x/1920*(b-a)).toFixed(4)), lat = names.map(n=>(d-C[n].y/1080*(d-c)).toFixed(4));
+    const js = await fetch("https://api.open-meteo.com/v1/forecast?latitude="+lat.join(",")+"&longitude="+lon.join(",")+"&daily=temperature_2m_max,temperature_2m_min,uv_index_max&hourly=snowfall&past_hours=24&forecast_hours=1&forecast_days=3&timezone=Europe%2FMadrid").then(r=>{ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
+    const arr = Array.isArray(js) ? js : [js], v = {};
+    names.forEach((n,i)=>{ const x = arr[i]; if(!x) return; const sn = (x.hourly?.snowfall||[]).slice(-25,-1).reduce((s,y)=>s+(y||0),0);
+      v[n] = {tx:x.daily?.temperature_2m_max||[], tn:x.daily?.temperature_2m_min||[], uv:x.daily?.uv_index_max||[], sn}; });
+    o = {at: now, day: new Date().toDateString(), v}; try{ localStorage.setItem(CK, JSON.stringify(o)); }catch(e){} }
+  MUNI = o; ["tmx0","tmx1","tmn1","uv0","uv1","snow24"].forEach(id=>{ const el = document.getElementById("sl-"+id); if(el) el.querySelector(".inner").innerHTML = BYID[id].r(); });
+  return MUNI;
+}
+const muniVal = (k, off) => { const out = {}; if(!MUNI) return out; const di0 = 0;
+  Object.entries(MUNI.v).forEach(([n,x])=>{ const y = k==="sn" ? x.sn : x[k]?.[off+di0]; if(y!=null) out[n] = y; }); return out; };
+function muniMap(vals, colFn, labFn, ttl, sub, leg, src, note){
+  const geo = FIRE.geo || {}, C = FIRE.geo ? muniCentres() : {};
+  const polys = Object.entries(geo).map(([n,d])=>{ const v = vals[n], c = v==null ? null : colFn(v); return `<path d="${d}" fill="${c||"#9aa7b4"}" fill-opacity="${c==="none"?0:c?.88:.4}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"><title>${esc(n)}</title></path>`; }).join("");
+  const want = new Set(MLAB.map(nrm));
+  const labs = labFn ? Object.keys(geo).filter(n=>want.has(nrm(n)) && vals[n]!=null && C[n] && labFn(vals[n])!=null).map((n,i)=>`<div class="mlab an" style="left:${R(C[n].x)}px;top:${R(C[n].y)}px;--d:${.3+i*.03}s"><b>${labFn(vals[n])}</b><span>${esc(n)}</span></div>`).join("") : "";
+  const wait = !FIRE.geo || !MUNI ? `<div class="fnote">Carregant les dades per municipis…</div>` : (note||"");
+  return `<div class="map">${baseMap()}</div><svg class="fmuni" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">${polys}</svg>${labs}${title(ttl, sub)}${leg}${wait}<span class="fsrc">${src}</span>`;
+}
+function sTmuni(k, off){
+  const v = muniVal(k==="max"?"tx":"tn", off), xs = Object.values(v), lo = xs.length ? Math.floor(Math.min(...xs)/5)*5 : 0, hi = xs.length ? Math.ceil(Math.max(...xs)/5)*5 : 20;
+  const stops = TEMP_S.filter(([t])=>t>=lo-5 && t<=hi+5);
+  return muniMap(v, t=>`rgb(${tempRGB(t).join(",")})`, t=>T(t)+"º", (k==="max"?"Temperatures màximes":"Temperatures mínimes")+" · "+relName(off), longDate(off), sideLegend(k==="max"?"Màximes":"Mínimes", stops.length>1?stops:TEMP_S, "ºC", 206), "Font: Open-Meteo · previsió per municipis");
+}
+function sUv(off){
+  const v = muniVal("uv", off), cat = x => UVC.reduce((c,r)=> x>=r[0] ? r : c, UVC[0]), cnt = UVC.map(r=>Object.values(v).filter(x=>cat(x)===r).length);
+  return muniMap(v, x=>cat(x)[2], x=>String(Math.round(x)), "Índex UV · "+relName(off), longDate(off), sideLegendCat("Índex UV", UVC.map((r,i)=>[r[2], `${r[0]}${UVC[i+1]?"–"+(UVC[i+1][0]-1):"+"} · ${r[1]}`, MUNI?cnt[i]:null]).reverse()), "Font: Open-Meteo · índex UV màxim previst");
+}
+function sSnow24(){
+  const v = muniVal("sn", 0), cat = x => x<0.1 ? null : SNC.reduce((c,r)=> x>=r[0] ? r : c, SNC[0]), cnt = SNC.map(r=>Object.values(v).filter(x=>cat(x)===r).length), any = Object.values(v).some(x=>x>=0.1);
+  return muniMap(v, x=>cat(x)?.[2]||"none", x=> x>=0.1 ? (x<10?x.toFixed(1).replace(".",","):Math.round(x))+" cm" : null, "Neu acumulada", "Últimes 24 hores", sideLegendCat("Neu", SNC.map((r,i)=>[r[2], r[1], MUNI?cnt[i]:null]).reverse()), "Font: Open-Meteo · neu estimada pel model", MUNI && !any ? `<div class="fnote">No ha nevat a les Terres de l'Ebre en les últimes 24 hores</div>` : "");
+}
 
 /* ---- catàleg (ordre per defecte = Genially) ---- */
 const LIVE = new Set();
@@ -1445,10 +1496,16 @@ const SLIDES = [
   {id:"lrain", t:"Pluja (a mà)", g:"Llista editable", r:()=>sList("lrain"), hide:1},
   {id:"lrainacc", t:"Pluja acumulada temporal (a mà)", g:"Llista editable", r:()=>sList("lrainacc"), hide:1},
   {id:"lsnow", t:"Neu (a mà)", g:"Llista editable", r:()=>sList("lsnow"), hide:1},
+  {id:"snow24", t:"Mapa neu acumulada · últimes 24 h", g:"Per municipis · Open-Meteo", r:sSnow24, hide:1},
   {id:"d0", t:"Avui (mapa)", g:"Dades en directe", r:()=>sDayMap(0), live:1},
+  {id:"tmx0", t:"Mapa màximes previstes · avui", g:"Per municipis · Open-Meteo", r:()=>sTmuni("max",0), hide:1},
+  {id:"uv0", t:"Mapa índex UV · avui", g:"Per municipis · Open-Meteo", r:()=>sUv(0), hide:1},
   {id:"d1", t:"Demà (mapa)", g:"Dades en directe", r:()=>sDayMap(1), live:1},
+  {id:"tmx1", t:"Mapa màximes previstes · demà", g:"Per municipis · Open-Meteo", r:()=>sTmuni("max",1), hide:1},
+  {id:"tmn1", t:"Mapa mínimes previstes · demà", g:"Per municipis · Open-Meteo", r:()=>sTmuni("min",1), hide:1},
+  {id:"uv1", t:"Mapa índex UV · demà", g:"Per municipis · Open-Meteo", r:()=>sUv(1), hide:1},
   {id:"days3", t:"Previsió 3 dies", g:"Dades en directe", r:()=>sDays(2,3), live:1},
-  ...WINDY.filter(w=>["w-uv","w-snow"].includes(w.id)).map(w=>({id:w.id, t:"Windy · "+w.t, g:"Windy incrustat", r:()=>sWindy(w), hide:1}))
+  ...WINDY.filter(w=>false).map(w=>({id:w.id, t:"Windy · "+w.t, g:"Windy incrustat", r:()=>sWindy(w), hide:1}))
 ];
 const BYID = Object.fromEntries(SLIDES.map(s=>[s.id,s]));
 // a cada càrrega: 2 càmeres e-ports a l'atzar de comarques diferents (la resta s'amaguen; es poden activar a mà)
@@ -1506,6 +1563,7 @@ function preloadPages(curId){
   if(keep.has("sl-gust")) loadGustP();
   if(keep.has("sl-dust")) loadDustP();
   if(keep.has("sl-fire0")||keep.has("sl-fire1")) loadFireP();
+  if(["tmx0","tmx1","tmn1","uv0","uv1","snow24"].some(x=>keep.has("sl-"+x))) loadMuniP();
 }
 function show(id, fromNav){
   const ids = order(); if(!BYID[id]) id = ids[0];
@@ -1676,6 +1734,10 @@ function autoRules(){
   if(XOBS){ const x = Math.max(0,...Object.values(XOBS.sum)); R.obs = [x>=AUTO_TH.rain && !accOn, `${MM(x)} mm`]; }
   [0,1].forEach(o=>{ const lv = FIRE.lv?.[o]; if(lv){ const n = Object.values(lv).filter(v=>v===3||v===4).length; R["fire"+o] = [n>=AUTO_TH.fire, firePub(o) ? `${n} municipis en risc molt alt` : "encara no publicat"]; } });
   if(DUST?.frames?.length){ let x = 0; DUST.frames.forEach(f=>f.v.forEach(v=>{ if(v && v.g>x) x = v.g; })); R.dust = [x>=AUTO_TH.dust, `${Math.round(x)} µg/m³`]; }
+  if(MUNI){ const mx = o => Object.values(muniVal("tx",o)), mn = o => Object.values(muniVal("tn",o)), uv = o => Object.values(muniVal("uv",o)), sn = Object.values(muniVal("sn",0));
+    [0,1].forEach(o=>{ const a = mx(o); if(a.length){ const x = Math.max(...a); R["tmx"+o] = [x>=NMAX[m]+AUTO_TH.calor || x>=35, `fins a ${T(x)}º`]; } const u = uv(o); if(u.length){ const x = Math.max(...u); R["uv"+o] = [x>=8, `UV ${Math.round(x)}`]; } });
+    const b = mn(1); if(b.length){ const x = Math.min(...b); R.tmn1 = [x<=NMIN[m]-AUTO_TH.fred || x<=0, `fins a ${T(x)}º`]; }
+    if(sn.length){ const x = Math.max(...sn); R.snow24 = [x>=1, x>=0.1 ? `${x.toFixed(1).replace(".",",")} cm` : "sense neu"]; } }
   const fl = num(ebreD().flow); if(!isNaN(fl) && st.ebre) R.ebre = [fl>=AUTO_TH.ebre, `${ebreD().flow} m³/s`];
   return R;
 }
@@ -1686,13 +1748,13 @@ function autoVis(){
     let show, why;
     if(ALWAYS.includes(id)){ show = true; why = "sempre"; }
     else if(R[id]){ [show, why] = R[id]; why = (show ? "" : "no cal · ") + why; }
-    else if(["tmax","tmin","gust","wind0","wind1","obs","acc","fire0","fire1","dust","ebre"].includes(id)){ AUTO[id] = "esperant dades"; return; }
+    else if(["tmax","tmin","gust","wind0","wind1","obs","acc","fire0","fire1","dust","ebre","tmx0","tmx1","tmn1","uv0","uv1","snow24"].includes(id)){ AUTO[id] = "esperant dades"; return; }
     else { show = false; why = "la tries tu"; }
     AUTO[id] = why; if(!man[id]) st.hidden[id] = !show; });
   if(JSON.stringify(st.hidden)!==before){ try{ save(); }catch(e){} }
   try{ renderList(); }catch(e){}
 }
-function autoKick(){ autoVis(); Promise.allSettled([loadGustP(), loadDustP(), loadFireP()]).then(autoVis); }
+function autoKick(){ autoVis(); Promise.allSettled([loadGustP(), loadDustP(), loadFireP(), loadMuniP()]).then(autoVis); }
 $("#bAuto").onclick = ()=>{ st.man = {day: todayKey(), ids:{}}; autoVis(); show(order()[cur]); };
 
 /* ================== GENERADOR DEL PROMPTER ================== */
@@ -1746,6 +1808,12 @@ function genPrompter(){
       add("PREVISIÓ · DEMÀ", W ? `${pre}I per demà, ${dayName(1).toLowerCase()}, ${sky(1)}. Les màximes ${tr}: entre els ${T(x.lo.v)} graus que tindríem cap a ${x.lo.n} i els ${T(x.hi.v)} cap a ${x.hi.n}.${vent(1)}${mar(1)}` : "[Previsió de demà]"); }
     else if(id==="days3"){ const d = [2,3,4].map(o=>({o, r:rainDay(o), t:region("temperature_2m_max",o)})); const plj = d.filter(x=>x.r>=2).map(x=>dayName(x.o).toLowerCase());
       add("PREVISIÓ 3 DIES", W ? `${pre}I la resta de dies, ${d.map(x=>`${dayName(x.o).toLowerCase()} ${sky(x.o)}, amb màximes al voltant dels ${T(x.t)} graus`).join("; ")}.${plj.length?` Atenció a ${plj.length>1 ? plj.slice(0,-1).join(", ")+" i "+plj[plj.length-1] : plj[0]}, que podria arribar la pluja.`:""}` : "[Propers dies]"); }
+    else if(id==="tmx0"||id==="tmx1"||id==="tmn1"){ const o = id==="tmx0"?0:1, k = id==="tmn1"?"tn":"tx", v = Object.entries(muniVal(k,o)).sort((a,b)=> k==="tx" ? b[1]-a[1] : a[1]-b[1]);
+      add((k==="tx"?"MÀXIMES":"MÍNIMES")+" PREVISTES · "+relName(o).toUpperCase(), v.length ? `${pre}${o?"Demà":"Avui"}, per municipis, les ${k==="tx"?"màximes més altes":"mínimes més baixes"} seran a ${v[0][0]}, amb ${T(v[0][1])} graus${v[1]?`, i a ${v[1][0]}, amb ${T(v[1][1])}`:""}${k==="tx"&&v.length>2?`, mentre que on menys pujaran serà a ${v[v.length-1][0]}, amb ${T(v[v.length-1][1])}`:""}.` : "[Temperatures per municipis]"); }
+    else if(id==="uv0"||id==="uv1"){ const o = id==="uv0"?0:1, x = Math.max(0,...Object.values(muniVal("uv",o))), c = UVC.reduce((a,r)=> x>=r[0] ? r : a, UVC[0]);
+      add("ÍNDEX UV · "+relName(o).toUpperCase(), `${pre}L'índex ultraviolat ${o?"demà":"avui"} arribarà a ${Math.round(x)}, un nivell ${c[1].toLowerCase()}.${x>=6?" Per tant, compte amb el sol a les hores centrals del dia.":""}`); }
+    else if(id==="snow24"){ const v = Object.entries(muniVal("sn",0)).filter(x=>x[1]>=0.1).sort((a,b)=>b[1]-a[1]);
+      add("NEU ACUMULADA · 24 H", v.length ? `${pre}I la neu: en les últimes 24 hores, on més n'ha caigut ha estat a ${v.slice(0,3).map(x=>`${x[0]}, amb uns ${x[1]<10?x[1].toFixed(1).replace(".",","):Math.round(x[1])} centímetres`).join("; ")}.` : `${pre}En les últimes 24 hores no ha nevat a les Terres de l'Ebre.`); }
     else if(id.startsWith("w-")){ const w = WINDY.find(x=>x.id===id); add("WINDY · "+w.t.toUpperCase(), `${pre}Al mapa de ${w.t.toLowerCase()} veiem [comentar l'evolució].`); }
     else if(LISTS[id]){ const d = listData(id), L = LISTS[id]; const rows = d.rows.filter(r=>(L.two?r[2]:r[1]) && (L.two?r[2]:r[1])!=="Població");
       add(d.t.toUpperCase(), rows.length ? `${pre}${d.t}${d.sub?" ("+d.sub.toLowerCase()+")":""}: ${rows.map(r=> L.two ? `${r[2]}, màxima de ${r[0]} i mínima de ${r[1]} graus` : `${r[1]}, ${r[0]}${L.u.trim()==="º"?" graus":" "+L.u.trim().replace("km/h","quilòmetres per hora").replace("mm","litres per metre quadrat").replace("cm","centímetres")}`).join("; ")}.` : `[Omplir les dades de «${d.t}»]`); }

@@ -313,6 +313,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sbar .sl0{left:0}.sbar .sl1{left:50%;translate:-50% 0}.sbar .sl2{right:0}
 .lbox{position:absolute;left:64px;top:196px;width:1110px;height:640px;display:flex;box-shadow:0 12px 30px rgba(13,36,64,.25);border-radius:8px;overflow:hidden}
 .lbox.wsub{top:236px}
+.ttl [contenteditable]{pointer-events:auto;cursor:text}
+#app:not(.present) .ttl [contenteditable]:hover{outline:2px dashed rgba(255,255,255,.6);outline-offset:3px}
+.ttl [contenteditable]:focus{outline:3px solid var(--accent);outline-offset:3px}
 .lbox.wsub~.ledit:not(.lcol){top:890px}
 #app.present .nv{display:none}
 .lsubs{display:flex;align-items:center;gap:6px;font-size:20px;color:#fff;background:#24384f;padding:6px 10px;border-radius:8px}

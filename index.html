@@ -1368,20 +1368,21 @@ const DUST_S = WINDY.find(w=>w.id==="w-dust").s, dustRGB = scaleRGB(DUST_S);
 let DUST = null, DUSTP = null;
 function loadDustP(){ if(!DUSTP || (DUST && Date.now()-DUST.at > 30*60e3)) DUSTP = loadDust().catch(e=>{ console.error("pols", e); }); return DUSTP; }
 async function loadDust(){
-  const H = 3600e3, now = Date.now(), CK = "canalte-pols-v1"; let o = null;
+  const H = 3600e3, now = Date.now(), CK = "canalte-pols-v2"; let o = null;
   try{ o = JSON.parse(localStorage.getItem(CK)||"null"); if(o && now-o.at > 3600e3) o = null; }catch(e){}
-  if(!o){ const js = await fetch("https://air-quality-api.open-meteo.com/v1/air-quality?latitude="+TPTS.map(p=>p[2]).join(",")+"&longitude="+TPTS.map(p=>p[3]).join(",")+"&hourly=dust&past_hours=1&forecast_hours=48&timezone=GMT").then(r=>{ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
+  if(!o){ const js = await fetch("https://air-quality-api.open-meteo.com/v1/air-quality?latitude="+TPTS.map(p=>p[2]).join(",")+"&longitude="+TPTS.map(p=>p[3]).join(",")+"&hourly=dust&past_hours=25&forecast_hours=26&timezone=GMT").then(r=>{ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
     const arr = Array.isArray(js) ? js : [js]; o = {at: now, t: arr[0].hourly.time.map(s=>new Date(s+":00Z").getTime()), v: arr.map(a=>a.hourly.dust)};
     try{ localStorage.setItem(CK, JSON.stringify(o)); }catch(e){} }
-  const h0 = Math.floor(now/H)*H, end = new Date(); end.setDate(end.getDate()+1); end.setHours(23,0,0,0);
-  const frames = []; o.t.forEach((tt,k)=>{ if(tt>=h0 && tt<=end.getTime()) frames.push({t:tt, past:false, v: o.v.map(s=>s[k]==null?null:{g:s[k]})}); });
-  DUST = {at: now, frames}; return DUST;
+  // −24 h → ara → +24 h, com el mapa de ratxes de vent
+  const h0 = Math.floor(now/H)*H, frames = [];
+  o.t.forEach((tt,k)=>{ if(tt>=h0-24*H && tt<=h0+24*H) frames.push({t:tt, past: tt<=h0, v: o.v.map(s=>s[k]==null?null:{g:s[k]})}); });
+  DUST = {at: now, frames, nowIdx: Math.max(0, frames.findIndex(f=>f.t===h0))}; return DUST;
 }
 function sDust(){
   const pills = TPTS.map(([c,n,la,lo],i)=>{ if(!GSHOW.includes(c)) return ""; const [x,y]=P(lo,la); return `<div class="gbig an" data-i="${i}" style="left:${R(x)}px;top:${R(y)}px;--d:${.3+i*.03}s"><b>–</b><small>µg/m³</small></div>`; }).join("");
-  return `<div class="map">${baseMap()}</div><canvas class="gfield" width="1920" height="1080"></canvas>${title("Pols en suspensió","")}<div class="stime an" style="--d:.2s"><span class="sk fc">Previsió</span><span class="sd">Carregant dades…</span></div><div class="sbar an" style="--d:.3s;width:440px"><div class="sfill"></div><div class="sfut" style="background:#c8b45a"></div><i class="snow" style="left:0"></i><span class="sl0">Ara</span><span class="sl2">Demà</span></div>${pills}${sideLegend("Pols", DUST_S, "µg/m³")}<span class="fsrc">Font: Open-Meteo (Copernicus CAMS)</span>`;
+  return `<div class="map">${baseMap()}</div><canvas class="gfield" width="1920" height="1080"></canvas>${title("Pols en suspensió","")}<div class="stime an" style="--d:.2s"><span class="sk">Observat</span><span class="sd">Carregant dades…</span></div><div class="sbar an" style="--d:.3s;width:440px"><div class="sfill"></div><div class="sfut"></div><i class="snow"></i><span class="sl0">−24 h</span><span class="sl1">Ara</span><span class="sl2">+24 h</span></div>${pills}${sideLegend("Pols", DUST_S, "µg/m³")}<span class="fsrc">Font: Open-Meteo (Copernicus CAMS)</span>`;
 }
-async function dustStart(sl){ flowStop(); await loadDustP(); if(!sl.classList.contains("on") || !DUST || !DUST.frames.length) return; flowRun(sl, DUST.frames, TPTS.map(p=>P(p[3],p[2])), {nowIdx:0, col:dustRGB, parts:false, haze:true, drift: W ? region("wind_direction_10m_dominant",0) : 200, fixedTag:true, fixedLabels:true, hour:350}); }
+async function dustStart(sl){ flowStop(); await loadDustP(); if(!sl.classList.contains("on") || !DUST || !DUST.frames.length) return; flowRun(sl, DUST.frames, TPTS.map(p=>P(p[3],p[2])), {nowIdx:DUST.nowIdx, col:dustRGB, parts:false, haze:true, drift: W ? region("wind_direction_10m_dominant",0) : 200, hour:350}); }
 /* ---- risc d'incendi (Pla Alfa dels Agents Rurals) per municipi, avui i demà ---- */
 const ALFA = [["Baix","#ffffff"],["Moderat","#ffff60"],["Alt","#fd7a26"],["Molt alt","#f90202"],["Extrem","#900202"]];
 const ALFA_B = "https://services7.arcgis.com/ZCqVt1fRXwwK6GF4/arcgis/rest/services/";
@@ -1437,7 +1438,7 @@ const SLIDES = [
   {id:"lgust", t:"Ratxes màximes de vent (a mà)", g:"Llista editable", r:()=>sList("lgust"), hide:1},
   {id:"fire0", t:"Risc d'incendi · avui", g:"Pla Alfa · Agents Rurals", r:()=>sFire(0), hide:1},
   {id:"fire1", t:"Risc d'incendi · demà", g:"Pla Alfa · Agents Rurals", r:()=>sFire(1), hide:1},
-  {id:"dust", t:"Pols en suspensió · ara → demà", g:"Mapa en moviment · Copernicus CAMS", r:sDust, hide:1},
+  {id:"dust", t:"Pols en suspensió −24 h / +24 h", g:"Mapa en moviment · Copernicus CAMS", r:sDust, hide:1},
   {id:"obs", t:"Mapa de pluja d'avui", g:"Meteocat XEMA en directe", r:sObs, live:1},
   {id:"acc", t:"Mapa pluja d'avui + acumulada", g:"Meteocat XEMA en directe", r:sAcc, live:1},
   {id:"lrain", t:"Pluja (a mà)", g:"Llista editable", r:()=>sList("lrain"), hide:1},

@@ -1037,15 +1037,15 @@ const ILL = {
   frost:`<defs><linearGradient id="ifr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e4f8a"/><stop offset=".6" stop-color="#5fa0d8"/><stop offset="1" stop-color="#d5ecfb"/></linearGradient></defs><rect width="165" height="635" fill="url(#ifr)"/><g class="rays" style="transform-origin:82px 260px" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9">${[0,60,120].map(a=>`<g transform="rotate(${a} 82 260)"><line x1="82" y1="190" x2="82" y2="330"/><path d="M82 210 l-14 -14 M82 210 l14 -14 M82 310 l-14 14 M82 310 l14 14" fill="none"/></g>`).join("")}</g><g fill="#fff" opacity=".8">${Array.from({length:30},(_,i)=>`<circle class="fl" style="animation-delay:${-(i%8)*.4}s" cx="${(i*43)%165}" cy="${380+(i*37)%240}" r="${1.5+(i%3)}"/>`).join("")}</g>`
 };
 const LISTS = {
-  lgust:{t:"Ràtxes màximes de vent", sub:"Avui", u:" km/h", c:"#bf3f3a", img:"wind", rows:[["0","Població"],["0","Població"],["0","Població"]]},
-  lrain:{t:"Pluja", sub:"Avui", u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lgust:{t:"Ràtxes màximes de vent", sub:"Últimes 24 hores", u:" km/h", c:"#bf3f3a", img:"wind", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lrain:{t:"Pluja", sub:"Últimes 24 hores", u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lrainacc:{t:"Pluja acumulada temporal", nosub:1, u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
-  lsnow:{t:"Neu", sub:"Avui", u:" cm", c:"#7fa9d6", img:"snow", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lsnow:{t:"Neu", sub:"Últimes 24 hores", u:" cm", c:"#7fa9d6", img:"snow", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lwkt:{t:"Temperatures cap de setmana", sub:"", two:1, img:"flowers", rows:[["0","0","Població"],["0","0","Població"],["0","0","Població"]]},
-  lmax:{t:"Temperatures màximes", sub:"Ahir", u:"º", c:"#d9443a", img:"sun", tfill:"max", rows:[["0","Població"],["0","Població"],["0","Població"]]},
-  lmin:{t:"Temperatures mínimes", sub:"Avui", u:"º", c:"#2f7fd0", img:"frost", tfill:"min", rows:[["0","Població"],["0","Població"],["0","Població"]]}
+  lmax:{t:"Temperatures màximes", sub:"Últimes 24 hores", u:"º", c:"#d9443a", img:"sun", tfill:"max", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lmin:{t:"Temperatures mínimes", sub:"Últimes 24 hores", u:"º", c:"#2f7fd0", img:"frost", tfill:"min", rows:[["0","Població"],["0","Població"],["0","Població"]]}
 };
-const SUBOPT = ["Avui","Ahir","Últimes 24 h","Cap de setmana"];
+const SUBOPT = ["Últimes 24 hores","Avui","Ahir","Cap de setmana"];
 function listData(id){ const L = LISTS[id]; const s = (st.lists||{})[id]; return { t: s?.t ?? L.t, sub: L.nosub ? "" : (s?.sub ?? L.sub), rows: s?.rows ?? L.rows.map(r=>r.slice()) }; }
 function listSave(id, d){ st.lists = st.lists||{}; st.lists[id] = d; save(); }
 function sList(id){
@@ -1148,7 +1148,7 @@ async function tempListFill(k, best){
   const names = Object.fromEntries(TPTS.map(p=>[p[0],p[1]]));
   const top = Object.entries(best).sort((a,b)=> k==="max" ? b[1]-a[1] : a[1]-b[1]).slice(0,n);
   if(!top.length) return;
-  d.rows = top.map(([c,v])=>[fmtT(v), names[c]]); d.sub = k==="max" ? "Ahir" : "Avui"; listSave(id, d);
+  d.rows = top.map(([c,v])=>[fmtT(v), names[c]]); listSave(id, d);
 }
 async function tempAutoFill(){
   for(const k of ["max","min"]){ try{ const best = await tmapFill(k); await tempListFill(k, best); }catch(e){} }
@@ -1476,6 +1476,7 @@ async function camProbe(){
     if(!/#EXTM3U/.test(tx)) CAMBAD.add(c.id); }catch(e){ CAMBAD.add(c.id); } }));
   camRepick();
 }
+if(!st.mig5){ Object.entries(st.lists||{}).forEach(([k,l])=>{ if(l && LISTS[k] && !LISTS[k].nosub) l.sub = "Últimes 24 hores"; }); st.mig5 = 1; try{ save(); }catch(e){} }
 if(!st.mig3){ Object.values(st.lists||{}).forEach(l=>{ if(Array.isArray(l.rows) && l.rows.length>3) l.rows = l.rows.slice(0,3); }); st.mig3 = 1; try{ save(); }catch(e){} }
 function order(){ return SLIDES.map(s=>s.id); } // ordre fix: el del programa (amagar una pàgina no la mou)
 const isHidden = id => st.hidden[id] ?? !!BYID[id].hide;

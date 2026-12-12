@@ -86,6 +86,7 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button class="btn" id="bPrompt" type="button">📝 Generar prompter</button>
       <button class="btn pri" id="bSync" type="button">☁ Desa per a l'emissió</button>
       <button class="btn" id="bKey" type="button" title="Clau de GitHub per desar">🔑</button>
+      <button class="btn" id="bAuto" type="button" title="Torna a decidir les pàgines segons les dades d'avui">⟲ Torna a l'automàtic</button>
     </div>
     <label class="set">Dia del programa
       <select id="selDay"><option value="0">Avui</option><option value="1">Demà (gravació avançada)</option></select>
@@ -1540,14 +1541,14 @@ const DN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 function renderList(){
   const ids = order(); let n=0;
   $("#list").innerHTML = ids.map((id,i)=>{ const s=BYID[id]; const h=isHidden(id); if(!h) n++;
-    return `<li class="it${h?" off":""}${i===cur?" cur":""}" data-id="${id}" tabindex="0"><span class="n">${h?"–":n}</span><span class="t">${esc(s.t)}<span class="g">${esc(s.g)}</span></span><span class="acts"><button class="ic eye" type="button" data-act="eye" aria-label="${h?"Mostra":"Oculta"} ${esc(s.t)}" title="${h?"Mostra":"Oculta"}">${h?EYEOFF:EYE}</button><button class="ic" type="button" data-act="up" aria-label="Puja" title="Puja">${UP}</button><button class="ic" type="button" data-act="dn" aria-label="Baixa" title="Baixa">${DN}</button></span></li>`; }).join("");
+    return `<li class="it${h?" off":""}${i===cur?" cur":""}" data-id="${id}" tabindex="0"><span class="n">${h?"–":n}</span><span class="t">${esc(s.t)}<span class="g">${st.man?.day===todayKey()&&st.man.ids[id] ? "✋ triat a mà" : AUTO[id] ? "⚙ auto · "+esc(AUTO[id]) : esc(s.g)}</span></span><span class="acts"><button class="ic eye" type="button" data-act="eye" aria-label="${h?"Mostra":"Oculta"} ${esc(s.t)}" title="${h?"Mostra":"Oculta"}">${h?EYEOFF:EYE}</button><button class="ic" type="button" data-act="up" aria-label="Puja" title="Puja">${UP}</button><button class="ic" type="button" data-act="dn" aria-label="Baixa" title="Baixa">${DN}</button></span></li>`; }).join("");
   const c = $("#list .cur"); if(c && !c.dataset.seen){ c.scrollIntoView({block:"nearest"}); }
 }
 $("#list").addEventListener("click", e=>{
   const li = e.target.closest(".it"); if(!li) return; const id = li.dataset.id; const b = e.target.closest("[data-act]");
   if(!b){ show(id); return; }
   const o = order(); const i = o.indexOf(id);
-  if(b.dataset.act==="eye"){ st.hidden[id] = !isHidden(id); save(); renderList(); show(o[cur]); }
+  if(b.dataset.act==="eye"){ st.hidden[id] = !isHidden(id); if(!id.startsWith("ep-")) manIds()[id] = 1; save(); renderList(); show(o[cur]); }
   else { const j = b.dataset.act==="up" ? i-1 : i+1; if(j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; st.order=o; save(); const keep=o[cur===i?j:cur===j?i:cur]; const el=document.getElementById("sl-"+id), other=document.getElementById("sl-"+o[i]); if(j<i) stage.insertBefore(el, other); else stage.insertBefore(other, el); show(keep); }
 });
 $("#list").addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.classList.contains("it")) show(e.target.dataset.id); });
@@ -1643,7 +1644,7 @@ async function load(){
     if(a.status!=="fulfilled") throw a.reason;
     W = Array.isArray(a.value) ? a.value : [a.value];
     if(b.status==="fulfilled" && b.value) MAR = Array.isArray(b.value) ? b.value : [b.value];
-    await loadObs(); await loadAcc(); if(!(EMISSIO && REMOTE)){ ebreFill(); tempAutoFill(); } loadFireP();
+    await loadObs(); await loadAcc(); if(!(EMISSIO && REMOTE)){ ebreFill().then(autoVis,()=>{}); tempAutoFill().then(autoVis); } loadFireP(); autoKick();
     refreshLive(); show(order()[cur]);
     const d=new Date(); setStatus("ok", `Dades actualitzades a les ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} · Open-Meteo`);
   }catch(err){
@@ -1653,44 +1654,103 @@ async function load(){
 }
 
 
+/* ================== PÀGINES AUTOMÀTIQUES ==================
+   Sempre: 2 fotos de l'espectador, 2 càmeres e-ports, Meteosat, previsió d'avui, demà i 3 dies.
+   La resta apareixen soles quan les dades ho mereixen i s'amaguen quan no. Si la periodista toca
+   l'ull d'una pàgina, aquell dia mana ella (fins que premi «Torna a l'automàtic»). */
+const ALWAYS = ["photo","photo2","sat","d0","d1","days3"];
+const NMAX = [15,16,19,21,25,29,32,32,28,24,19,16], NMIN = [5,6,8,10,14,18,21,21,18,14,9,6]; // mitjanes de Tortosa per mes
+const AUTO_TH = {calor:5, fred:5, gust:50, wind:70, rain:1, acc:20, fire:10, dust:100, ebre:500};
+let AUTO = {};
+const todayKey = () => { const d = new Date(); return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); };
+function manIds(){ if(!st.man || st.man.day!==todayKey()) st.man = {day: todayKey(), ids:{}}; return st.man.ids; }
+function autoRules(){
+  const m = new Date().getMonth(), R = {}, num = s => parseFloat(String(s??"").replace("−","-").replace(/\.(?=\d{3})/g,"").replace(",","."));
+  const tv = k => Object.values(tmapD(k).v).map(num).filter(x=>!isNaN(x));
+  let a = tv("max"); if(a.length){ const x = Math.max(...a); R.tmax = [x>=NMAX[m]+AUTO_TH.calor || x>=35, `màxima ${String(x).replace(".",",")}º`]; }
+  a = tv("min"); if(a.length){ const x = Math.min(...a); R.tmin = [x<=NMIN[m]-AUTO_TH.fred || x<=0, `mínima ${String(x).replace(".",",")}º`]; }
+  if(GUST?.frames?.length){ let x = 0; GUST.frames.forEach(f=>f.v.forEach(v=>{ if(v && v.g>x) x = v.g; })); R.gust = [x>=AUTO_TH.gust, `ratxa ${Math.round(x)} km/h`]; }
+  if(W) [0,1].forEach(o=>{ const x = region("wind_gusts_10m_max",o,"max"); if(x!=null) R["wind"+o] = [x>=AUTO_TH.wind, `ratxa ${Math.round(x)} km/h`]; });
+  let accOn = false;
+  if(ACC){ const x = Math.max(0,...Object.values(ACC.sa)); accOn = (ACC.days||1)>1 && x>=AUTO_TH.acc; R.acc = [accOn, `${MM(x)} mm acumulats`]; }
+  if(XOBS){ const x = Math.max(0,...Object.values(XOBS.sum)); R.obs = [x>=AUTO_TH.rain && !accOn, `${MM(x)} mm`]; }
+  [0,1].forEach(o=>{ const lv = FIRE.lv?.[o]; if(lv){ const n = Object.values(lv).filter(v=>v===3||v===4).length; R["fire"+o] = [n>=AUTO_TH.fire, firePub(o) ? `${n} municipis en risc molt alt` : "encara no publicat"]; } });
+  if(DUST?.frames?.length){ let x = 0; DUST.frames.forEach(f=>f.v.forEach(v=>{ if(v && v.g>x) x = v.g; })); R.dust = [x>=AUTO_TH.dust, `${Math.round(x)} µg/m³`]; }
+  const fl = num(ebreD().flow); if(!isNaN(fl) && st.ebre) R.ebre = [fl>=AUTO_TH.ebre, `${ebreD().flow} m³/s`];
+  return R;
+}
+function autoVis(){
+  if(EMISSIO && REMOTE) return;                       // l'emissió mostra el que ha desat la periodista
+  const R = autoRules(), man = manIds(), before = JSON.stringify(st.hidden); AUTO = {};
+  SLIDES.forEach(s=>{ const id = s.id; if(id.startsWith("ep-")) return;
+    let show, why;
+    if(ALWAYS.includes(id)){ show = true; why = "sempre"; }
+    else if(R[id]){ [show, why] = R[id]; why = (show ? "" : "no cal · ") + why; }
+    else if(["tmax","tmin","gust","wind0","wind1","obs","acc","fire0","fire1","dust","ebre"].includes(id)){ AUTO[id] = "esperant dades"; return; }
+    else { show = false; why = "la tries tu"; }
+    AUTO[id] = why; if(!man[id]) st.hidden[id] = !show; });
+  if(JSON.stringify(st.hidden)!==before){ try{ save(); }catch(e){} }
+  try{ renderList(); }catch(e){}
+}
+function autoKick(){ autoVis(); Promise.allSettled([loadGustP(), loadDustP(), loadFireP()]).then(autoVis); }
+$("#bAuto").onclick = ()=>{ st.man = {day: todayKey(), ids:{}}; autoVis(); show(order()[cur]); };
+
 /* ================== GENERADOR DEL PROMPTER ================== */
 function genPrompter(){
-  const ids = visibleIds(), out = [], dn = dayName(0).toLowerCase(), isFri = dateOf(0).getDay()===5;
-  const cap = i => COMARQUES[i].ref, mx = (i,o) => T(dly(W?.[i],"temperature_2m_max",o)), mn = (i,o) => T(dly(W?.[i],"temperature_2m_min",o));
-  const sky = o => { const c = regionCode(o); return c==null ? "[cel]" : ({clear:"cel serè",partly:"núvols i clarianes",cloudy:"cel ennuvolat",fog:"boires",drizzle:"algun plugim",showers:"ruixats",rain:"pluja",heavy:"pluja forta",snow:"neu",storm:"tempestes"})[kind(c)]; };
-  const vent = o => { const w = region("wind_speed_10m_max",o,"max"), d = region("wind_direction_10m_dominant",o), b = beaufort(w||0); return b<=1 ? "vent en calma" : `${ventTxt(b).toLowerCase()}${b>=2&&d!=null?" de "+(VENTS[dirTxt(d)]==="Vent de dalt"?"dalt":VENTS[dirTxt(d)].toLowerCase()):""}`.replace("vent fluix de dalt","vent de dalt fluix").replace("vent moderat de dalt","vent de dalt moderat").replace("vent fort de dalt","vent de dalt fort"); };
-  const temps = o => W ? `màximes de ${mx(0,o)} graus a ${cap(0)}, ${mx(1,o)} a ${cap(1)}, ${mx(2,o)} a ${cap(2)} i ${mx(3,o)} a ${cap(3)}; mínimes entre ${T(region("temperature_2m_min",o,"min"))} i ${T(region("temperature_2m_min",o,"max"))} graus` : "[temperatures]";
-  const mar = o => { if(!MAR) return ""; const h = MAR.map(m=>m?.daily?.wave_height_max?.[Math.min(Number(st.day)+o,7)]).filter(x=>x!=null); if(!h.length) return ""; const mxh = Math.max(...h); return ` Al mar, ${(seaTxt[seaLevel(mxh)]||"mar en calma").toLowerCase()}, amb onades de fins a ${mxh.toFixed(1).replace(".",",")} metres.`; };
-  let firstPhoto = true;
+  // to i estructura dels temps de L'Ebre Notícies: «Què tal?», titular del dia, fotos, càmeres en directe encadenades,
+  // mapes, demà comparat amb avui, resta de dies i «Ho anirem explicant aquí, a l'Espai del Temps»
+  const ids = visibleIds(), out = [], isFri = dateOf(0).getDay()===5, m = dateOf(0).getMonth();
+  const cap = i => COMARQUES[i].ref, mxv = (i,o) => dly(W?.[i],"temperature_2m_max",o), mnv = (i,o) => dly(W?.[i],"temperature_2m_min",o);
+  const up = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : s;
+  const sky = o => { const c = regionCode(o); return c==null ? "[cel]" : ({clear:"un dia totalment assolellat",partly:"sol i alguns núvols",cloudy:"un cel força tapat",fog:"boires, sobretot a primera hora",drizzle:"algun plugim",showers:"alguns ruixats",rain:"un dia de pluja",heavy:"un dia de pluja forta",snow:"neu a les cotes altes",storm:"tempestes"})[kind(c)]; };
+  const camSky = c => ({clear:"un cel ben blau",partly:"alguns núvols",cloudy:"el cel tapat",fog:"boira",drizzle:"algun plugim",showers:"algun ruixat",rain:"pluja",heavy:"pluja forta",snow:"neu",storm:"tempesta"})[kind(c)] || "[cel]";
+  const vent = o => { const w = region("wind_speed_10m_max",o,"max"), d = region("wind_direction_10m_dominant",o), b = beaufort(w||0); if(b<=2) return ""; const nom = d!=null ? VENTS[dirTxt(d)] : ""; const g = region("wind_gusts_10m_max",o,"max");
+    return ` Bufarà ${!nom ? "el vent" : nom==="Vent de dalt" ? "el vent de dalt" : "el "+nom.toLowerCase()}${b>=5?" amb força":""}${g?`, amb ratxes que podrien arribar als ${T(g)} quilòmetres per hora`:""}.`; };
+  const span = (f,o) => { const v = COMARQUES.map((c,i)=>({n:cap(i), v:f(i,o)})).filter(x=>x.v!=null).sort((a,b)=>a.v-b.v); return v.length ? {lo:v[0], hi:v[v.length-1]} : null; };
+  const mar = o => { if(!MAR) return ""; const h = MAR.map(x=>x?.daily?.wave_height_max?.[Math.min(Number(st.day)+o,7)]).filter(x=>x!=null); if(!h.length) return ""; const mxh = Math.max(...h); if(mxh<1) return ""; return ` I al mar, ${(seaTxt[seaLevel(mxh)]||"").toLowerCase()}, amb onades de fins a ${mxh.toFixed(1).replace(".",",")} metres.`; };
+  const rainDay = o => region("precipitation_sum",o,"max")||0;
+  // titular: el que més destaca avui
+  const head = () => { if(!W) return "[Titular del dia]"; const t0 = region("temperature_2m_max",0), dif = t0!=null ? t0-NMAX[m] : 0, r0 = rainDay(0), r1 = rainDay(1), g0 = region("wind_gusts_10m_max",0,"max")||0, g1 = region("wind_gusts_10m_max",1,"max")||0; const p = [];
+    if(dif>=3) p.push("continuem amb unes temperatures força altes per a l'època de l'any"); else if(dif<=-3) p.push("tenim unes temperatures més baixes del que és habitual per a estes dates"); else p.push("continuem amb unes temperatures normals per a l'època de l'any");
+    if(r0>=2) p.push("i la notícia d'avui és la pluja"); else if(r1>=2) p.push("però la notícia serà la pluja que arribarà demà"); else if(Math.max(g0,g1)>=60) p.push(`i el protagonista serà el vent, amb ratxes de més de ${Math.floor(Math.max(g0,g1)/10)*10} quilòmetres per hora`);
+    return up(p.join(", ")) + "."; };
   const add = (tag, txt) => out.push(`[${tag}]\n${txt}`);
   out.push(`EL TEMPS · ${dayName(0).toUpperCase()}, ${longDate(0).split(", ")[1].toUpperCase()}\n(Prompter generat a partir de les ${ids.length} pàgines visibles)`);
+  let opened = false; const open = () => { if(opened) return ""; opened = true; return "Què tal? " + head() + " "; };
+  const cams = ids.filter(id=>id.startsWith("ep-")); let photoN = 0;
   ids.forEach(id=>{
-    const s = BYID[id];
-    if(id.startsWith("photo")){ const k=id.slice(5), pl=st.txt["place"+k]||"________", au=st.txt["author"+k]||"________";
-      add("FOTO DE L'ESPECTADOR", firstPhoto ? `Bona nit. Comencem l'espai del temps amb esta imatge que mos arriba des de ${pl}, feta per ${au}. Moltes gràcies! I ja ho sabeu: mos podeu enviar les vostres fotos i vídeos a l'Instagram i a l'X de @canalte o al WhatsApp 690 661 813.` : `I també mos arriba esta altra des de ${pl}, de ${au}. Gràcies!`); firstPhoto=false; }
-    else if(id==="warn") add("MAPA D'AVISOS", "Mirem el mapa d'avisos del Meteocat per a avui i demà. [Comentar els avisos que es veuen al mapa o dir que no n'hi ha cap a les Terres de l'Ebre.]");
-    else if(id==="now"){ const c = n => loc(n)?.current; add("EL TEMPS ARA", W ? `Ara mateix tenim ${NOWT.map(n=>`${T(c(n)?.temperature_2m)} graus a ${n}`).join(", ").replace(/, ([^,]*)$/," i $1")}. ${DESC[kind(c("Tortosa")?.weather_code)]} a Tortosa i ${T(c("Tortosa")?.relative_humidity_2m)}% d'humitat.` : "[Dades actuals]"); }
-    else if(id==="camcover") add("CÀMERES EN DIRECTE", "Fem un cop d'ull a les càmeres que tenim repartides pel territori. [Comentar el que es veu en directe.]");
-    else if(id.startsWith("ep-")){ const c = EPORTS.find(e=>"ep-"+e.id===id), cur = loc(c.town)?.current; add("CÀMERA · "+c.t.toUpperCase(), `${c.t}${c.sub?" ("+c.sub+")":""}: ara mateix ${T(cur?.temperature_2m)} graus i ${DESC[kind(cur?.weather_code)]?.toLowerCase()||"[cel]"}. [Comentar la imatge.]`); }
-    else if(id==="forecover") add("PREVISIÓ", "I anem ara amb la previsió.");
-    else if(id==="sat") add("SATÈL·LIT", "A la imatge del satèl·lit veiem com s'han mogut els núvols les últimes 24 hores i, a partir d'ara, com ho faran segons la previsió. [Comentar per on entren els núvols.]");
-    else if(id==="d0") add("PREVISIÓ · AVUI", `Avui, ${dn}, a les Terres de l'Ebre tindrem ${sky(0)}. Les temperatures: ${temps(0)}. I ${vent(0)}.${mar(0)}`);
-    else if(id==="d1") add("PREVISIÓ · DEMÀ", `Per a demà, ${dayName(1).toLowerCase()}, tindrem ${sky(1)}. ${temps(1).charAt(0).toUpperCase()+temps(1).slice(1)}. ${vent(1).charAt(0).toUpperCase()+vent(1).slice(1)}.${mar(1)}`);
-    else if(id==="days3"){ const d = [2,3,4].map(o=>`${dayName(o).toLowerCase()}, ${sky(o)}, amb màximes al voltant de ${T(region("temperature_2m_max",o))} graus`); add("PREVISIÓ 3 DIES", `I de cara als propers dies: ${d.join("; ")}.`); }
-    else if(id==="obs" && XOBS && XST){ const top = XST.map(s=>({n:s.m,v:XOBS.sum[s.c]||0})).filter(s=>s.v>=0.2).sort((a,b)=>b.v-a.v).slice(0,4); add("PLUJA RECOLLIDA", top.length ? `Pel que fa a la pluja, ${RAINP[st.rain||"today"].toLowerCase()} on més n'ha caigut ha estat a ${top.map(s=>`${s.n}, amb ${MM(s.v)} litres per metre quadrat`).join("; ")}.` : "De pluja, de moment, res: no n'ha caigut a cap estació de les Terres de l'Ebre."); }
-    else if(id==="acc" && ACC && XST){ const top = XST.map(s=>({n:s.m,d:ACC.sd[s.c]||0,a:ACC.sa[s.c]||0})).sort((a,b)=>b.d-a.d).slice(0,3); add("PLUJA D'AVUI I ACUMULADA", top[0]?.d>=0.2 ? `Avui on més ha plogut ha estat a ${top.map(s=>`${s.n}, ${MM(s.d)} litres`).join("; ")}. I en els últims ${ACC.days} dies, ${top.map(s=>`${s.n} ja en suma ${MM(s.a)}`).join(", ")}.` : `Avui no ha plogut. En els últims ${ACC.days} dies [comentar l'acumulada].`); }
-    else if(id==="towns0"||id==="towns1"){ const o = id==="towns0"?0:1; const tw = TOWNS.map((t,i)=>({n:t.n,v:dly(W?.[COMARQUES.length+i],"temperature_2m_max",o),m:t.map})).filter(t=>t.m!==false&&t.v!=null).sort((a,b)=>b.v-a.v); add("POBLACIONS · "+relName(o).toUpperCase(), tw.length ? `Per poblacions, les màximes més altes seran a ${tw[0].n} i ${tw[1].n}, amb ${T(tw[0].v)} graus, i les més baixes a ${tw[tw.length-1].n}, amb ${T(tw[tw.length-1].v)}.` : "[Poblacions]"); }
-    else if(id==="wind0"||id==="wind1"){ const o = id==="wind0"?0:1; const g = COMARQUES.map((c,i)=>({n:c.ref,v:dly(W?.[i],"wind_gusts_10m_max",o)})).sort((a,b)=>b.v-a.v); add("RÀTXES DE VENT · "+relName(o).toUpperCase(), `Les ràtxes més fortes ${o?"demà":"avui"} poden arribar als ${T(g[0]?.v)} quilòmetres per hora a ${g[0]?.n}.`); }
-    else if(id==="sea1" && MAR){ const h = MAR.map(m=>m?.daily?.wave_height_max?.[Math.min(Number(st.day)+1,7)]).filter(x=>x!=null); const mxh = Math.max(...h); add("ESTAT DE LA MAR", `Al mar, demà ${seaTxt[seaLevel(mxh)].toLowerCase()}, amb onades de fins a ${mxh.toFixed(1).replace(".",",")} metres.`); }
-    else if(id.startsWith("w-")){ const w = WINDY.find(x=>x.id===id); add("WINDY · "+w.t.toUpperCase(), `Al mapa de ${w.t.toLowerCase()} [comentar l'evolució que es veu].`); }
+    if(id.startsWith("photo")){ const k = id.slice(5), pl = st.txt["place"+k]||"________", au = st.txt["author"+k]||"________";
+      add("FOTO DE L'ESPECTADOR", photoN++===0 ? `${open()}I comencem amb esta fotografia que mos envia ${au} des de ${pl}. [Comentar la imatge.]` : `I també mos arriba esta altra imatge des de ${pl}, que mos envia ${au}. Moltes gràcies!`); return; }
+    const pre = open();
+    if(id.startsWith("ep-")){ const c = EPORTS.find(e=>"ep-"+e.id===id), cur = loc(c.town)?.current, k = cams.indexOf(id), last = k===cams.length-1 && k>0;
+      const t = T(cur?.temperature_2m), w = cur?.wind_gusts_10m ?? cur?.wind_speed_10m, s = camSky(cur?.weather_code), lloc = c.t;
+      const wtxt = w!=null && w>=30 ? ` i ratxes de ${T(w)} quilòmetres per hora` : "";
+      add("CÀMERA · "+c.t.toUpperCase(), k===0 ? `${pre}Les càmeres en directe ens mostren com estem a hores d'ara. Per exemple, aquí a ${lloc}, veiem ${s}, amb ${t} graus${wtxt}.`
+        : last ? `I acabem a ${lloc}, aquí amb ${s} i ${t} graus${wtxt}.` : `Continuem amb el següent punt de directe cap a ${lloc}, aquí amb ${s} i ${t} graus${wtxt}.`); }
+    else if(id==="ebre"){ const d = ebreD(); add("DADES RIU EBRE", `${pre}I mirem com va l'Ebre. El pantà ${/^[AEIOUÀÈÉÍÒÓÚ]/i.test(d.p1n)?"d'":"de "}${d.p1n} està al ${d.p1pct}% i el de ${d.p2n}, al ${d.p2pct}%. El cabal del riu al seu pas per Tortosa és de ${d.flow} metres cúbics per segon, ${String(d.diff).trim().match(/^[-−]/)?"menys":"més"} que la ${d.diffl}, i el cabal ecològic marcat per llei és de ${d.eco}.`); }
+    else if(id==="sat") add("METEOSAT", `${pre}A la imatge del Meteosat veiem com s'han mogut els núvols durant les últimes 24 hores i, a partir d'ara, com ho faran segons la previsió. [Comentar per on entren els núvols.]`);
+    else if(id==="warn") add("MAPA D'AVISOS", `${pre}Mirem el mapa d'avisos del Meteocat. [Comentar els avisos o dir que no n'hi ha cap a les Terres de l'Ebre.]`);
+    else if(id==="tmax"||id==="tmin"){ const k = id.slice(1), d = tmapD(k); const v = TPTS.map(([c,n])=>({n:d.n[c]??n, v:parseFloat(String(d.v[c]??"").replace("−","-").replace(",","."))})).filter(x=>!isNaN(x.v)).sort((a,b)=> k==="max" ? b.v-a.v : a.v-b.v).slice(0,3);
+      const quan = (d.sub||"").toLowerCase(), g = x => `${String(x.v).replace(".",",")} graus a ${x.n}`;
+      add(d.t.toUpperCase(), !v.length ? `[Omplir el mapa de ${d.t.toLowerCase()}]` : k==="max"
+        ? `${pre}${quan==="ahir"?"Ahir les màximes van arribar":"Les màximes "+(quan?quan+" ":"")+"han arribat"} als ${g(v[0])}${v[1]?`, seguits dels ${g(v[1])}`:""}${v[2]?` i ${g(v[2])}`:""}.`
+        : `${pre}I de mínimes, ${quan||"avui"} la més baixa ha estat de ${g(v[0])}${v[1]?`, i ${g(v[1])}`:""}${v[2]?` i ${g(v[2])}`:""}.`); }
+    else if(id==="gust"&&GUST?.frames?.length){ let b = {g:0,i:-1}; GUST.frames.forEach(f=>f.v.forEach((v,i)=>{ if(v&&v.g>b.g) b = {g:v.g,i}; })); add("MAPA RATXES DE VENT", `${pre}Al mapa de les ratxes de vent veiem com ha bufat durant les últimes 24 hores i com ho farà fins demà. La ratxa més forta, de ${T(b.g)} quilòmetres per hora${b.i>=0?` a ${TPTS[b.i][1]}`:""}.`); }
+    else if(id==="wind0"||id==="wind1"){ const o = id==="wind0"?0:1; const g = COMARQUES.map((c,i)=>({n:cap(i),v:dly(W?.[i],"wind_gusts_10m_max",o)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v); add("MAPA RATXES DE VENT · "+relName(o).toUpperCase(), g.length ? `${pre}${o?"Demà":"Avui"} les ratxes més fortes poden arribar als ${T(g[0].v)} quilòmetres per hora cap a ${g[0].n}${g[1]?`, i als ${T(g[1].v)} cap a ${g[1].n}`:""}.` : "[Ratxes]"); }
+    else if(id==="fire0"||id==="fire1"){ const o = id==="fire0"?0:1, lv = FIRE.lv?.[o]||{}, n = Object.values(lv).filter(v=>v===3||v===4).length, a = Object.values(lv).filter(v=>v===2).length; add("RISC D'INCENDI · "+relName(o).toUpperCase(), firePub(o) ? `${pre}Pel que fa al risc d'incendi, ${o?"demà":"avui"} ${n?`${n} municipis estan en risc molt alt o extrem`:"cap municipi està en risc molt alt"}${a?` i ${a} en risc alt`:""}, segons el Pla Alfa dels Agents Rurals.` : `${pre}[El Pla Alfa de ${o?"demà":"avui"} encara no està publicat.]`); }
+    else if(id==="dust"&&DUST?.frames?.length){ let x = 0; DUST.frames.forEach(f=>f.v.forEach(v=>{ if(v&&v.g>x) x = v.g; })); add("POLS EN SUSPENSIÓ", `${pre}I atenció a la pols en suspensió, que podria arribar als ${Math.round(x)} micrograms per metre cúbic. [Comentar si se'n veurà al cel o als cotxes.]`); }
+    else if(id==="obs"&&XOBS&&XST){ const top = XST.map(s=>({n:s.m,v:XOBS.sum[s.c]})).filter(s=>s.v>=0.2).sort((a,b)=>b.v-a.v).slice(0,3); add("MAPA DE PLUJA D'AVUI", `${pre}`+(top.length ? `Pel que fa a la pluja, on més n'ha caigut ha estat a ${top.map(s=>`${s.n}, amb ${MM(s.v)} litres per metre quadrat`).join("; ")}.` : "De pluja, de moment, res: no n'ha caigut a cap estació de les Terres de l'Ebre.")); }
+    else if(id==="acc"&&ACC&&XST){ const top = XST.map(s=>({n:s.m,d:ACC.sd[s.c]||0,a:ACC.sa[s.c]})).filter(s=>s.a!=null).sort((a,b)=>b.a-a.a).slice(0,3); add("PLUJA D'AVUI I ACUMULADA", `${pre}En els últims ${ACC.days} dies, on més ha plogut ha estat a ${top.map(s=>`${s.n}, amb ${MM(s.a)} litres per metre quadrat`).join("; ")}${top[0]?.d>=0.2?`, i només avui ${top[0].n} ja en suma ${MM(top[0].d)}`:""}.`); }
+    else if(id==="d0"){ const x = span(mxv,0), n = span(mnv,0); add("PREVISIÓ · AVUI", W ? `${pre}Ara veurem el mapa d'avui: ${sky(0)}, amb màximes d'entre els ${T(x.lo.v)} graus que tindríem cap a ${x.lo.n} i els ${T(x.hi.v)} cap a ${x.hi.n}. Les mínimes, de ${T(n.lo.v)} graus cap a ${n.lo.n} i de ${T(n.hi.v)} cap a ${n.hi.n}.${vent(0)}${mar(0)}` : "[Previsió d'avui]"); }
+    else if(id==="d1"){ const x = span(mxv,1), d = (region("temperature_2m_max",1)??0)-(region("temperature_2m_max",0)??0); const tr = d>=1.5 ? "pujaran una mica" : d<=-1.5 ? "baixaran una mica" : "es mantindran semblants";
+      add("PREVISIÓ · DEMÀ", W ? `${pre}I per demà, ${dayName(1).toLowerCase()}, ${sky(1)}. Les màximes ${tr}: entre els ${T(x.lo.v)} graus que tindríem cap a ${x.lo.n} i els ${T(x.hi.v)} cap a ${x.hi.n}.${vent(1)}${mar(1)}` : "[Previsió de demà]"); }
+    else if(id==="days3"){ const d = [2,3,4].map(o=>({o, r:rainDay(o), t:region("temperature_2m_max",o)})); const plj = d.filter(x=>x.r>=2).map(x=>dayName(x.o).toLowerCase());
+      add("PREVISIÓ 3 DIES", W ? `${pre}I la resta de dies, ${d.map(x=>`${dayName(x.o).toLowerCase()} ${sky(x.o)}, amb màximes al voltant dels ${T(x.t)} graus`).join("; ")}.${plj.length?` Atenció a ${plj.length>1 ? plj.slice(0,-1).join(", ")+" i "+plj[plj.length-1] : plj[0]}, que podria arribar la pluja.`:""}` : "[Propers dies]"); }
+    else if(id.startsWith("w-")){ const w = WINDY.find(x=>x.id===id); add("WINDY · "+w.t.toUpperCase(), `${pre}Al mapa de ${w.t.toLowerCase()} veiem [comentar l'evolució].`); }
     else if(LISTS[id]){ const d = listData(id), L = LISTS[id]; const rows = d.rows.filter(r=>(L.two?r[2]:r[1]) && (L.two?r[2]:r[1])!=="Població");
-      add(d.t.toUpperCase(), rows.length ? (L.two ? `${d.t}${d.sub?" ("+d.sub+")":""}: ${rows.map(r=>`${r[2]}, màxima de ${r[0]} i mínima de ${r[1]} graus`).join("; ")}.` : `${d.t}${d.sub?" ("+d.sub+")":""}: ${rows.map(r=>`${r[1]}, ${r[0]}${L.u.trim()==="º"?" graus":" "+L.u.trim().replace("km/h","quilòmetres per hora").replace("mm","litres per metre quadrat").replace("cm","centímetres")}`).join("; ")}.`) : `[Omplir les dades de «${d.t}»]`); }
-    else if(id==="tmax"||id==="tmin"){ const k = id.slice(1), d = tmapD(k); const v = TPTS.map(([c,n])=>({n:d.n[c]??n, v:parseFloat(String(d.v[c]??"").replace(",","."))})).filter(x=>!isNaN(x.v)).sort((a,b)=> k==="max" ? b.v-a.v : a.v-b.v).slice(0,3);
-      add(d.t.toUpperCase(), v.length ? `${d.t}${d.sub?" ("+d.sub.toLowerCase()+")":""}: ${v.map(x=>`${x.n}, ${String(x.v).replace(".",",")} graus`).join("; ")}.` : `[Omplir el mapa de ${d.t.toLowerCase()}]`); }
-    else if(id==="ebre"){ const d = ebreD(); add("DADES RIU EBRE", `I mirem com va l'Ebre. El pantà d'${d.p1n.match(/^[AEIOUÀÈÉÍÒÓÚ]/i)?"":"de "}${d.p1n} està al ${d.p1pct}% i el de ${d.p2n}, al ${d.p2pct}%. El cabal del riu al seu pas per Tortosa és de ${d.flow} metres cúbics per segon, ${String(d.diff).trim().startsWith("-")?"menys":"més"} que la ${d.diffl}, i el cabal ecològic marcat per llei és de ${d.eco}.`.replace("pantà d'de ","pantà de ")); }
-    else if(id==="meteocat8") add("METEOCAT 8 DIES", "I la tendència per als propers dies a Tortosa, segons el Meteocat. [Comentar.]");
+      add(d.t.toUpperCase(), rows.length ? `${pre}${d.t}${d.sub?" ("+d.sub.toLowerCase()+")":""}: ${rows.map(r=> L.two ? `${r[2]}, màxima de ${r[0]} i mínima de ${r[1]} graus` : `${r[1]}, ${r[0]}${L.u.trim()==="º"?" graus":" "+L.u.trim().replace("km/h","quilòmetres per hora").replace("mm","litres per metre quadrat").replace("cm","centímetres")}`).join("; ")}.` : `[Omplir les dades de «${d.t}»]`); }
   });
-  out.push(`[COMIAT]\nI fins aquí el temps. Bona nit i ${isFri?"bon cap de setmana":"fins demà"}!`);
+  out.push(`[COMIAT]\nHo anirem explicant aquí, a l'Espai del Temps. ${isFri?"Bon cap de setmana!":"Fins demà!"}`);
   return out.join("\n\n");
 }
 $("#bPrompt").onclick = ()=>{ $("#ptext").value = genPrompter(); $("#pminfo").textContent = "Pots editar el text abans de copiar-lo · " + new Date().toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"}); $("#pmodal").hidden = false; };
@@ -1706,7 +1766,7 @@ $("#pDown").onclick = ()=>{ const a=document.createElement("a"); a.href=URL.crea
 const GH = {owner:"ia648", repo:"eltemps", branch:"main"};
 const GH_API = `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/`;
 const EMISSIO = /emissio/i.test(location.hash||"");
-const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays"];
+const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays","man"];
 let REMOTE = null;
 const ghToken = () => { try{ return localStorage.getItem("canalte-gh-token")||""; }catch(e){ return ""; } };
 const syncSt = t => { const e = $("#syncst"); if(e) e.textContent = t; };

@@ -54,7 +54,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pf kbd{background:#0f1b2a;border:1px solid #33506f;border-radius:4px;padding:0 5px;color:#cfe0f0}
 
 /* ---------- escenari ---------- */
-#list .acts button:not(.eye){display:none}
+#list .acts button:not(.eye){width:28px}
 #kmodal{position:fixed;inset:0;background:rgba(5,12,22,.7);z-index:50;display:grid;place-items:center}#kmodal[hidden]{display:none}
 #pmodal{position:fixed;inset:0;background:rgba(5,12,22,.7);z-index:50;display:grid;place-items:center}
 #pmodal[hidden]{display:none}
@@ -100,7 +100,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="pf">
     <div class="row" style="margin-top:0;margin-bottom:8px">
       <button class="btn" id="bShowAll" type="button">Mostra-les totes</button>
-      <button class="btn" id="bReset" type="button" hidden>Restaura l'ordre</button>
+      <button class="btn" id="bReset" type="button">↕ Ordre per defecte</button>
     </div>
     <kbd>→</kbd>/<kbd>←</kbd> o clicker per passar · <kbd>P</kbd> panell · <kbd>F</kbd> pantalla completa · <kbd>Esc</kbd> surt<br>Dades: Open-Meteo, Meteocat, SAIH Ebre i Agents Rurals.
   </div>
@@ -1484,8 +1484,8 @@ function sSnow24(){
 const LIVE = new Set();
 const SLIDES = [
   {id:"photo", t:"Foto de l'espectador 1", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo")},
-  {id:"photo2", t:"Foto de l'espectador 2", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo2")},
-  {id:"photo3", t:"Foto de l'espectador 3", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo3")},
+  {id:"photo2", t:"Foto de l'espectador 2", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo2"), hide:1},
+  {id:"photo3", t:"Foto de l'espectador 3", g:"Foto · arrossega o enganxa", r:()=>sPhoto("photo3"), hide:1},
   ...EPORTS.map(c=>({id:"ep-"+c.id, t:"e-ports · "+c.t+(c.sub?" ("+c.sub+")":""), g:"Càmera e-ports en directe", r:()=>sEport(c)})),
   {id:"ebre", t:"Dades riu Ebre", g:"SAIH Ebre en directe · Ulldecona a mà", r:sEbre, hide:1},
   {id:"sat", t:"Meteosat −24 h / +24 h", g:"Meteosat + previsió de núvols", r:sSatLoop},
@@ -1548,7 +1548,11 @@ if(!st.mig5){ Object.entries(st.lists||{}).forEach(([k,l])=>{ if(l && LISTS[k] &
 if(!st.mig7){ const g = st.lists?.lgust; if(g && g.t==="Ràtxes màximes de vent") g.t = "Ratxes màximes de vent"; st.mig7 = 1; try{ save(); }catch(e){} }
 if(!st.mig6){ const L = st.lists||{}; if(L.lmax) L.lmax.sub = "Ahir"; if(L.lmin) L.lmin.sub = "Avui"; st.mig6 = 1; try{ save(); }catch(e){} }
 if(!st.mig3){ Object.values(st.lists||{}).forEach(l=>{ if(Array.isArray(l.rows) && l.rows.length>3) l.rows = l.rows.slice(0,3); }); st.mig3 = 1; try{ save(); }catch(e){} }
-function order(){ return SLIDES.map(s=>s.id); } // ordre fix: el del programa (amagar una pàgina no la mou)
+// ordre: el del programa per defecte; el periodista el pot canviar amb les fletxes, però només per a aquell dia
+// (l'endemà torna a l'ordre per defecte). Amagar una pàgina no la mou.
+function order(){ const def = SLIDES.map(s=>s.id);
+  if(!Array.isArray(st.order) || st.orderDay!==todayKey()) return def;
+  const o = st.order.filter(id=>BYID[id]); def.forEach((id,k)=>{ if(!o.includes(id)){ const prev = def.slice(0,k).reverse().find(x=>o.includes(x)); o.splice(prev ? o.indexOf(prev)+1 : 0, 0, id); } }); return o; }
 const isHidden = id => st.hidden[id] ?? !!BYID[id].hide;
 
 /* ================== RENDER ================== */
@@ -1624,7 +1628,13 @@ $("#list").addEventListener("click", e=>{
   if(!b){ show(id); return; }
   const o = order(); const i = o.indexOf(id);
   if(b.dataset.act==="eye"){ st.hidden[id] = !isHidden(id); if(!id.startsWith("ep-")) manIds()[id] = 1; save(); renderList(); show(o[cur]); }
-  else { const j = b.dataset.act==="up" ? i-1 : i+1; if(j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; st.order=o; save(); const keep=o[cur===i?j:cur===j?i:cur]; const el=document.getElementById("sl-"+id), other=document.getElementById("sl-"+o[i]); if(j<i) stage.insertBefore(el, other); else stage.insertBefore(other, el); show(keep); }
+  else { // puja o baixa: salta per sobre de les pàgines amagades fins a la següent visible
+    const dir = b.dataset.act==="up" ? -1 : 1, vis = !isHidden(id); let j = i+dir;
+    while(j>=0 && j<o.length && vis && isHidden(o[j])) j += dir;
+    if(j<0||j>=o.length) return; const keepId = o[cur]; o.splice(i,1); o.splice(j,0,id);
+    st.order = o; st.orderDay = todayKey(); save();
+    o.forEach(x=>{ const el = document.getElementById("sl-"+x); if(el) stage.appendChild(el); });
+    show(keepId); setTimeout(()=>$('#list .it[data-id="'+id+'"]')?.scrollIntoView({block:"nearest"}),0); }
 });
 $("#list").addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.classList.contains("it")) show(e.target.dataset.id); });
 
@@ -1684,7 +1694,7 @@ $("#bFull").onclick = full;
 $("#bPrev").onclick = ()=>step(-1); $("#bNext").onclick = ()=>step(1);
 $("#bRefresh").onclick = ()=>load();
 $("#bShowAll").onclick = ()=>{ SLIDES.forEach(s=>st.hidden[s.id]=false); save(); renderList(); };
-$("#bReset").onclick = ()=>{ st.order=null; st.hidden={}; save(); build(); show(order()[0]); };
+$("#bReset").onclick = ()=>{ st.order=null; st.orderDay=null; save(); order().forEach(x=>{ const el=document.getElementById("sl-"+x); if(el) stage.appendChild(el); }); renderList(); show(order()[cur]||order()[0]); };
 const selDay = $("#selDay"); selDay.value = String(st.day||0);
 const selRain = $("#selRain"); selRain.value = st.rain||"today";
 selRain.onchange = async ()=>{ st.rain = selRain.value; save(); XOBS = null; refreshLive(); await loadObs(); refreshLive(); show(order()[cur]); };
@@ -1730,10 +1740,10 @@ async function load(){
 
 
 /* ================== PÀGINES AUTOMÀTIQUES ==================
-   Sempre: 2 fotos de l'espectador, 2 càmeres e-ports, Meteosat, previsió d'avui, demà i 3 dies.
+   Sempre: 1 foto de l'espectador, 2 càmeres e-ports, Meteosat, previsió d'avui, demà i 3 dies.
    La resta apareixen soles quan les dades ho mereixen i s'amaguen quan no. Si la periodista toca
    l'ull d'una pàgina, aquell dia mana ella (fins que premi «Torna a l'automàtic»). */
-const ALWAYS = ["photo","photo2","sat","d0","d1","days3"];
+const ALWAYS = ["photo","sat","d0","d1","days3"];
 const NMAX = [15,16,19,21,25,29,32,32,28,24,19,16], NMIN = [5,6,8,10,14,18,21,21,18,14,9,6]; // mitjanes de Tortosa per mes
 const AUTO_TH = {calor:5, fred:5, gust:50, wind:70, rain:1, acc:20, fire:10, dust:100, ebre:500};
 let AUTO = {};
@@ -1851,7 +1861,7 @@ $("#pDown").onclick = ()=>{ const a=document.createElement("a"); a.href=URL.crea
 const GH = {owner:"ia648", repo:"eltemps", branch:"main"};
 const GH_API = `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/`;
 const EMISSIO = /emissio/i.test(location.hash||"");
-const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays","man"];
+const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays","man","order","orderDay"];
 let REMOTE = null;
 const ghToken = () => { try{ return localStorage.getItem("canalte-gh-token")||""; }catch(e){ return ""; } };
 const syncSt = t => { const e = $("#syncst"); if(e) e.textContent = t; };

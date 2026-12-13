@@ -391,9 +391,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sleg .sl-r i{width:42px;height:28px;border-radius:6px;box-shadow:inset 0 0 0 2px rgba(13,36,64,.25)}
 .sleg .sl-r b{margin-left:auto;font-size:22px;background:#e6eef6;padding:0 9px;border-radius:6px}
 .fmuni{position:absolute;inset:0;width:100%;height:100%;z-index:1}
-.mlab{position:absolute;z-index:3;translate:-50% -50%;display:flex;flex-direction:column;align-items:center;pointer-events:none}
-.mlab b{background:#fff;color:#14243a;font-size:30px;font-weight:900;line-height:1;padding:5px 10px;border-radius:8px;box-shadow:0 3px 8px rgba(0,0,0,.35)}
-.mlab span{margin-top:3px;font-size:18px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8),0 0 6px rgba(0,0,0,.5)}
+.mlab{position:absolute;z-index:3;display:flex;align-items:center;gap:10px;height:52px;padding:0 14px 0 8px;background:#fff;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap}
+.mlab b{background:#1d3a5c;color:#fff;font-size:34px;font-weight:900;line-height:1;padding:5px 9px;border-radius:7px}
+.mlab span{font-size:25px;font-weight:800;color:#14243a}
 .flegend{position:absolute;left:64px;top:300px;z-index:4;background:rgba(15,27,42,.8);padding:12px 16px;border-radius:10px;display:flex;flex-direction:column;gap:8px;min-width:250px}
 .flegend .fl-t{color:#fff;font-size:24px;font-weight:800}
 .flegend .fl-r{display:flex;align-items:center;gap:10px;color:#fff;font-size:24px;font-weight:600}
@@ -1453,7 +1453,10 @@ function muniMap(vals, colFn, labFn, ttl, sub, leg, src, note){
   const geo = FIRE.geo || {}, C = FIRE.geo ? muniCentres() : {};
   const polys = Object.entries(geo).map(([n,d])=>{ const v = vals[n], c = v==null ? null : colFn(v); return `<path d="${d}" fill="${c||"#9aa7b4"}" fill-opacity="${c==="none"?0:c?.88:.4}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"><title>${esc(n)}</title></path>`; }).join("");
   const want = new Set(MLAB.map(nrm));
-  const labs = labFn ? Object.keys(geo).filter(n=>want.has(nrm(n)) && vals[n]!=null && C[n] && labFn(vals[n])!=null).map((n,i)=>`<div class="mlab an" style="left:${R(C[n].x)}px;top:${R(C[n].y)}px;--d:${.3+i*.03}s"><b>${labFn(vals[n])}</b><span>${esc(n.charAt(0).toUpperCase()+n.slice(1))}</span></div>`).join("") : "";
+  // etiquetes en una sola càpsula (valor + nom) i recol·locades perquè no es trepitgin; si es mouen, una línia les uneix al poble
+  const lp = labFn ? Object.keys(geo).filter(n=>want.has(nrm(n)) && vals[n]!=null && C[n] && labFn(vals[n])!=null).map(n=>{ const nm = n.charAt(0).toUpperCase()+n.slice(1), lb = labFn(vals[n]); return {n, nm, lb, x:C[n].x, y:C[n].y, w: nm.length*14.5 + lb.length*21 + 46, h:52}; }) : [];
+  const lpos = placeLabels(lp, 26, 26, [[40,190,430,760]]);
+  const labs = lp.map((p,i)=>{ const c = lpos[i]; return `${leader(p,c,26,26)}<div class="mlab an" style="left:${R(c.x)}px;top:${R(c.y)}px;--d:${.3+i*.03}s"><b>${p.lb}</b><span>${esc(p.nm)}</span></div>`; }).join("");
   const wait = !FIRE.geo || !MUNI ? `<div class="fnote">Carregant les dades per municipis…</div>` : (note||"");
   return `<div class="map">${baseMap()}</div><svg class="fmuni" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">${polys}</svg>${labs}${title(ttl, sub)}${leg}${wait}<span class="fsrc">${src}</span>`;
 }

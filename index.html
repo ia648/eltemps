@@ -200,10 +200,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sea2 .sh small{font-size:20px;font-weight:600}
 .sea2 .st{font-size:20px;font-weight:700;color:#14243a;background:rgba(255,255,255,.92);padding:1px 8px;border-radius:6px;white-space:nowrap}
 .pc{position:absolute;display:flex}
-.pc.up{bottom:calc(100% - 22px);left:50%;translate:-62% 0}
-.pc.dr{top:calc(100% - 34px);left:52%}
-.pc.l{right:calc(100% - 16px);top:50%;translate:0 -42%}
-.pc.r{left:calc(100% - 16px);top:50%;translate:0 -42%}
+/* temperatures sempre fora de la icona del temps (mai a sobre) */
+.pc.up{bottom:calc(100% + 2px);left:50%;translate:-50% 0}
+.pc.dr{top:calc(100% + 2px);left:50%;translate:-50% 0}
+.pc.l{right:calc(100% + 6px);top:50%;translate:0 -50%}
+.pc.r{left:calc(100% + 6px);top:50%;translate:0 -50%}
 .rn{display:inline-flex;align-items:center;gap:8px;background:var(--navy2);color:#fff;font-size:26px;font-weight:700;padding:4px 12px 6px;border-radius:8px;box-shadow:0 3px 8px rgba(13,36,64,.25);white-space:nowrap}
 .rn.dry{background:rgba(255,255,255,.85);color:var(--navy);font-weight:600;font-size:22px}
 .leg{position:absolute;right:60px;bottom:110px;z-index:4;background:rgba(255,255,255,.9);border-radius:8px;padding:14px 18px;font-size:22px;font-weight:600;color:var(--navy);display:flex;gap:18px;align-items:center}
@@ -1511,8 +1512,8 @@ const SLIDES = [
   {id:"lrainacc", t:"Pluja acumulada temporal (a mà)", g:"Llista editable", r:()=>sList("lrainacc"), hide:1},
   {id:"lsnow", t:"Neu (a mà)", g:"Llista editable", r:()=>sList("lsnow"), hide:1},
   {id:"snow24", t:"Mapa neu acumulada · últimes 24 h", g:"Per municipis · Open-Meteo", r:sSnow24, hide:1},
-  {id:"d0", t:"Avui (mapa)", g:"Dades en directe", r:()=>sDayMap(0), live:1},
-  {id:"d1", t:"Demà (mapa)", g:"Dades en directe", r:()=>sDayMap(1), live:1},
+  {id:"d0", t:"Mapa previsió avui", g:"Dades en directe", r:()=>sDayMap(0), live:1},
+  {id:"d1", t:"Mapa previsió demà", g:"Dades en directe", r:()=>sDayMap(1), live:1},
   {id:"days3", t:"Previsió 3 dies", g:"Dades en directe", r:()=>sDays(2,3), live:1},
   ...WINDY.filter(w=>false).map(w=>({id:w.id, t:"Windy · "+w.t, g:"Windy incrustat", r:()=>sWindy(w), hide:1}))
 ];

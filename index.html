@@ -1042,7 +1042,7 @@ const ILL = {
   frost:`<defs><linearGradient id="ifr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e4f8a"/><stop offset=".6" stop-color="#5fa0d8"/><stop offset="1" stop-color="#d5ecfb"/></linearGradient></defs><rect width="165" height="635" fill="url(#ifr)"/><g class="rays" style="transform-origin:82px 260px" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9">${[0,60,120].map(a=>`<g transform="rotate(${a} 82 260)"><line x1="82" y1="190" x2="82" y2="330"/><path d="M82 210 l-14 -14 M82 210 l14 -14 M82 310 l-14 14 M82 310 l14 14" fill="none"/></g>`).join("")}</g><g fill="#fff" opacity=".8">${Array.from({length:30},(_,i)=>`<circle class="fl" style="animation-delay:${-(i%8)*.4}s" cx="${(i*43)%165}" cy="${380+(i*37)%240}" r="${1.5+(i%3)}"/>`).join("")}</g>`
 };
 const LISTS = {
-  lgust:{t:"Ràtxes màximes de vent", sub:"Últimes 24 hores", u:" km/h", c:"#bf3f3a", img:"wind", rows:[["0","Població"],["0","Població"],["0","Població"]]},
+  lgust:{t:"Ratxes màximes de vent", sub:"Últimes 24 hores", u:" km/h", c:"#bf3f3a", img:"wind", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lrain:{t:"Pluja", sub:"Últimes 24 hores", u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lrainacc:{t:"Pluja acumulada temporal", nosub:1, u:" mm", c:"#4fa3e3", img:"rain", fill:"rain", rows:[["0","Població"],["0","Població"],["0","Població"]]},
   lsnow:{t:"Neu", sub:"Últimes 24 hores", u:" cm", c:"#7fa9d6", img:"snow", rows:[["0","Població"],["0","Població"],["0","Població"]]},
@@ -1058,7 +1058,7 @@ function sList(id){
   const ce = (f,i,v,cls="") => `<span class="${cls}" contenteditable="true" spellcheck="false" data-l="${id}" data-r="${i}" data-f="${f}">${esc(v)}</span>`;
   const rows = d.rows.map((r,i)=> L.two
     ? `<div class="lrow two an" style="--d:${.2+i*.08}s"><span class="lmx">${ce(0,i,r[0])}<sup>ºC</sup></span><span class="lmn">${ce(1,i,r[1])}<sup>ºC</sup></span>${ce(2,i,r[2],"lname")}</div>`
-    : `<div class="lrow an" style="--d:${.2+i*.08}s"><span class="lv" style="background:${L.c}">${ce(0,i,r[0])}${L.u.startsWith(" ")?"&nbsp;":""}${esc(L.u.trim())}</span>${ce(1,i,r[1],"lname")}</div>`).join("");
+    : `<div class="lrow an" style="--d:${.2+i*.08}s"><span class="lv" style="${lvStyle(id,r[0],L.c)}">${ce(0,i,r[0])}${L.u.startsWith(" ")?"&nbsp;":""}${esc(L.u.trim())}</span>${ce(1,i,r[1],"lname")}</div>`).join("");
   return `${mosaic()}<div class="ttl an"><b>${`<span contenteditable="true" spellcheck="false" data-l="${id}" data-f="t">${esc(d.t)}</span>`}</b>${(!L.nosub&&(d.sub||!$("#app")?.classList.contains("present")))?`<small><span contenteditable="true" spellcheck="false" data-l="${id}" data-f="sub">${esc(d.sub)}</span></small>`:""}</div>
   <div class="lbox an${L.two?" two":""}${(!L.nosub&&(d.sub||!$("#app")?.classList.contains("present")))?" wsub":""}" style="--d:.1s"><div class="drop limg${src?" has":""}" data-key="${k}" title="Clica, arrossega o enganxa una imatge per canviar-la">${src?`<img alt="" src="${src}">`:`<svg class="wi" viewBox="0 0 165 635" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">${ILL[L.img]}</svg>`}</div><div class="lrows">${rows}</div></div>
   <div class="ledit">${L.nosub?"":`<span class="lsubs">Quan: ${SUBOPT.map(s=>`<button type="button" data-lsub="${id}" data-v="${s}"${d.sub===s?' class="on"':''}>${s}</button>`).join("")}</span>`}<button type="button" data-ladd="${id}">+ Fila</button><button type="button" data-ldel="${id}">− Fila</button>${L.fill?`<button type="button" data-lfill="${id}">Omple amb la pluja recollida</button>`:""}${L.tfill?`<button type="button" data-ltfill="${L.tfill}">Omple amb les estacions (${L.tfill==="max"?"màximes d'ahir":"mínimes d'avui"})</button>`:""}${src?`<button type="button" data-limg="${id}">Imatge per defecte</button>`:""}</div>
@@ -1200,6 +1200,9 @@ function sAcc(){
 const GSTOPS = WIND_S.map(([v,h])=>[v,[1,3,5].map(i=>parseInt(h.slice(i,i+2),16))]); // mateixa escala que el Windy
 function gustRGB(k){ k = Math.max(0, k||0); for(let i=1;i<GSTOPS.length;i++){ const [a,ca]=GSTOPS[i-1], [b,cb]=GSTOPS[i]; if(k<=b || i===GSTOPS.length-1){ const f=Math.min(1,(k-a)/(b-a)); return ca.map((v,j)=>Math.round(v+(cb[j]-v)*f)); } } return GSTOPS[GSTOPS.length-1][1]; }
 const gustCss = k => `rgb(${gustRGB(k).join(",")})`;
+// llista de ratxes a mà: cada valor amb el color de la llegenda de ratxes (escala Windy) i text fosc si el fons és clar
+function lvStyle(id, v, c){ if(id!=="lgust") return `background:${c}`; const k = parseFloat(String(v).replace(",",".")); if(isNaN(k)) return `background:${c}`;
+  const [r,g,b] = gustRGB(k), lum = .299*r+.587*g+.114*b; return `background:rgb(${r},${g},${b});color:${lum>150?"#14243a":"#fff"}`; }
 let GUST = null, GUSTP = null;
 function loadGustP(){ if(!GUSTP || (GUST && Date.now()-GUST.at > 30*60e3)) GUSTP = loadGust().catch(e=>{ console.error("ratxes", e); }); return GUSTP; }
 async function loadGust(){
@@ -1541,6 +1544,7 @@ async function camProbe(){
   camRepick();
 }
 if(!st.mig5){ Object.entries(st.lists||{}).forEach(([k,l])=>{ if(l && LISTS[k] && !LISTS[k].nosub) l.sub = "Últimes 24 hores"; }); st.mig5 = 1; try{ save(); }catch(e){} }
+if(!st.mig7){ const g = st.lists?.lgust; if(g && g.t==="Ràtxes màximes de vent") g.t = "Ratxes màximes de vent"; st.mig7 = 1; try{ save(); }catch(e){} }
 if(!st.mig6){ const L = st.lists||{}; if(L.lmax) L.lmax.sub = "Ahir"; if(L.lmin) L.lmin.sub = "Avui"; st.mig6 = 1; try{ save(); }catch(e){} }
 if(!st.mig3){ Object.values(st.lists||{}).forEach(l=>{ if(Array.isArray(l.rows) && l.rows.length>3) l.rows = l.rows.slice(0,3); }); st.mig3 = 1; try{ save(); }catch(e){} }
 function order(){ return SLIDES.map(s=>s.id); } // ordre fix: el del programa (amagar una pàgina no la mou)
@@ -1644,7 +1648,7 @@ stage.addEventListener("input", e=>{ const k=e.target.dataset?.txt; if(k){ st.tx
   if(e.target.matches?.("[data-accdays]")){ st.accDays = Math.max(1,Math.min(15,Number(e.target.value)||3)); save(); clearTimeout(window.__accT); window.__accT = setTimeout(async()=>{ ACC=null; await loadAcc(); const el=document.getElementById("sl-acc"); if(el){ el.querySelector(".inner").innerHTML = sAcc(); } }, 600); return; }
   const tk = e.target.dataset?.tm; if(tk){ const d = tmapD(tk), f = e.target.dataset.f, v = e.target.textContent.trim(); if(f==="t"||f==="sub") d[f]=v; else d[f][e.target.dataset.c]=v; tmapSave(tk,d); }
   const ek = e.target.dataset?.e; if(ek){ st.ebre = Object.assign(ebreD(), {[ek]: e.target.textContent.trim()}); save(); }
-  const lid = e.target.dataset?.l; if(lid){ const d = listData(lid), f = e.target.dataset.f, v = e.target.textContent.trim(); if(f==="t"||f==="sub") d[f]=v; else d.rows[+e.target.dataset.r][+f]=v; listSave(lid,d); } });
+  const lid = e.target.dataset?.l; if(lid){ const d = listData(lid), f = e.target.dataset.f, v = e.target.textContent.trim(); if(f==="t"||f==="sub") d[f]=v; else d.rows[+e.target.dataset.r][+f]=v; listSave(lid,d); if(lid==="lgust"&&f==="0"){ const s = e.target.closest(".lv"); if(s) s.style.cssText = lvStyle(lid,v,LISTS[lid].c); } } });
 stage.addEventListener("keydown", e=>{ if((e.target.dataset?.l!==undefined || e.target.dataset?.e!==undefined || e.target.dataset?.tm!==undefined) && e.key==="Enter"){ e.preventDefault(); e.target.blur(); } });
 stage.addEventListener("click", e=>{
   const eb = e.target.closest("[data-ebrefill]"); if(eb){ e.stopPropagation(); eb.textContent="Llegint…"; ebreFill(); return; }

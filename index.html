@@ -58,6 +58,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 #kmodal{position:fixed;inset:0;background:rgba(5,12,22,.7);z-index:50;display:grid;place-items:center}#kmodal[hidden]{display:none}
 #pmodal{position:fixed;inset:0;background:rgba(5,12,22,.7);z-index:50;display:grid;place-items:center}
 #pmodal[hidden]{display:none}
+a.btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
+#gmodal{position:fixed;inset:0;background:rgba(5,12,22,.7);z-index:51;display:grid;place-items:center}#gmodal[hidden]{display:none}
 .pm{width:min(980px,94vw);height:min(86vh,900px);background:var(--ui2);border:1px solid var(--uiline);border-radius:12px;display:flex;flex-direction:column;padding:16px;gap:12px}
 .pmh{display:flex;justify-content:space-between;gap:12px;align-items:baseline;color:#fff;font-size:18px}.pmh span{font-size:13px;color:#9fb3c8}
 #ptext{flex:1;width:100%;resize:none;background:#0f1b2a;color:#eef4fa;border:1px solid #33506f;border-radius:8px;padding:16px;font:18px/1.55 "Source Sans 3",sans-serif}
@@ -84,7 +86,9 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button class="btn pri" id="bPresent" type="button">▶ Presentar</button>
       <button class="btn" id="bRefresh" type="button">↻ Actualitza</button>
       <button class="btn" id="bFull" type="button">⛶ Pantalla completa</button>
-      <button class="btn" id="bPrompt" type="button">📝 Generar prompter</button>
+      <button class="btn" id="bPrompt" type="button">📝 Prompter</button>
+      <button class="btn" id="bGsend" type="button" title="Genera el prompter i el posa al Google Docs">📤 Envia el prompter al Google Docs</button>
+      <a class="btn" id="bGopen" href="https://docs.google.com/document/d/1JUgPCtC7n96FYE7kY5Y8rIC1hTByomQiCcFFDbVNgus/edit" target="_blank" rel="noopener">📄 Obre el Google Docs del prompter</a>
       <button class="btn pri" id="bSync" type="button">☁ Desa per a l'emissió</button>
       <button class="btn" id="bKey" type="button" title="Clau de GitHub per desar">🔑</button>
       <button class="btn" id="bAuto" type="button" title="Torna a decidir les pàgines segons les dades d'avui">⟲ Torna a l'automàtic</button>
@@ -116,7 +120,35 @@ button{font:inherit;color:inherit;cursor:pointer}
 <p style="color:#cfe0ef;font-size:15px;line-height:1.5;margin:0">Enganxa la clau (token) de GitHub amb permís d'escriptura al repositori <b>ia648/eltemps</b>. Queda guardada només en aquest navegador.</p>
 <input id="ktext" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" style="font-size:16px;padding:10px;border-radius:8px;border:1px solid #33506f;background:#0f1b2a;color:#fff">
 <div class="pmf"><button class="btn pri" id="kSave" type="button">Desa la clau</button><button class="btn" id="kDel" type="button">Esborra-la</button><button class="btn" id="kClose" type="button">Tanca</button></div></div></div>
-<div id="pmodal" hidden><div class="pm"><div class="pmh"><b>Prompter · segons les pàgines visibles</b><span id="pminfo"></span></div><textarea id="ptext" spellcheck="false"></textarea><div class="pmf"><button class="btn pri" id="pCopy" type="button">Copia el text</button><button class="btn" id="pDown" type="button">Descarrega .txt</button><a class="btn" href="https://docs.google.com/document/d/1JUgPCtC7n96FYE7kY5Y8rIC1hTByomQiCcFFDbVNgus/edit" target="_blank" rel="noopener">Obre el Google Doc del prompter</a><button class="btn" id="pClose" type="button">Tanca</button></div></div></div>
+<div id="gmodal" hidden><div class="pm" style="height:auto;max-height:92vh;overflow:auto"><div class="pmh"><b>Connectar el prompter amb el Google Docs</b><span>Només cal fer-ho una vegada a cada ordinador</span></div>
+<ol style="color:#cfe0ef;font-size:15px;line-height:1.55;margin:0 0 6px 18px;padding:0">
+<li>Obre el <a href="https://docs.google.com/document/d/1JUgPCtC7n96FYE7kY5Y8rIC1hTByomQiCcFFDbVNgus/edit" target="_blank" rel="noopener" style="color:#ffd34d">Google Docs del prompter</a> i ves a <b>Extensions → Apps Script</b>.</li>
+<li>Esborra el que hi ha, enganxa aquest codi (botó «Copia el codi») i desa.</li>
+<li><b>Implementa → Implementació nova</b> → tipus <b>Aplicació web</b> · Executa com a: <b>Jo</b> · Qui hi té accés: <b>Qualsevol</b> → Implementa i autoritza-ho.</li>
+<li>Copia l'<b>URL de l'aplicació web</b> (acaba en <i>/exec</i>) i enganxa-la aquí sota.</li></ol>
+<textarea id="gcode" readonly spellcheck="false" style="height:160px;font:12px/1.4 ui-monospace,monospace">// Prompter El Temps · Canal TE — rep el text de l&#x27;app i el posa al Google Docs del prompter
+const DOC_ID = &quot;1JUgPCtC7n96FYE7kY5Y8rIC1hTByomQiCcFFDbVNgus&quot;;
+function doPost(e){
+  const text = JSON.parse(e.postData.contents).text || &quot;&quot;;
+  const doc = DocumentApp.openById(DOC_ID), body = doc.getBody();
+  body.clear();
+  text.split(/\n\s*\n/).forEach(function(blk, b){
+    blk.split(&quot;\n&quot;).forEach(function(l){
+      const tag = /^\[.*\]$/.test(l.trim());
+      const p = body.appendParagraph(tag ? l.trim().slice(1, -1) : l), t = p.editAsText();
+      if(b === 0){ t.setFontSize(14).setBold(true).setForegroundColor(&quot;#1d3a5c&quot;); }
+      else if(tag){ t.setFontSize(11).setBold(true).setForegroundColor(&quot;#7a8a9c&quot;); p.setSpacingBefore(16); }
+      else { t.setFontSize(20).setBold(false).setForegroundColor(&quot;#000000&quot;); p.setLineSpacing(1.3); }
+    });
+  });
+  if(body.getNumChildren() &gt; 1 &amp;&amp; body.getChild(0).asParagraph().getText() === &quot;&quot;) body.getChild(0).removeFromParent();
+  doc.saveAndClose();
+  return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
+}
+</textarea>
+<input id="gurl" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" style="font-size:16px;padding:10px;border-radius:8px;border:1px solid #33506f;background:#0f1b2a;color:#fff">
+<div class="pmf"><button class="btn" id="gCopy" type="button">Copia el codi</button><button class="btn pri" id="gSave" type="button">Desa i envia</button><button class="btn" id="gClose" type="button">Tanca</button></div></div></div>
+<div id="pmodal" hidden><div class="pm"><div class="pmh"><b>Prompter · segons les pàgines visibles</b><span id="pminfo"></span></div><textarea id="ptext" spellcheck="false"></textarea><div class="pmf"><button class="btn pri" id="pCopy" type="button">Copia el text</button><button class="btn" id="pDown" type="button">Descarrega .txt</button><button class="btn pri" id="pSend" type="button">📤 Envia al Google Docs</button><a class="btn" href="https://docs.google.com/document/d/1JUgPCtC7n96FYE7kY5Y8rIC1hTByomQiCcFFDbVNgus/edit" target="_blank" rel="noopener">📄 Obre el Google Docs</a><button class="btn" id="pClose" type="button">Tanca</button></div></div></div>
 </div>
 
 <!-- definicions compartides de les icones -->
@@ -1703,7 +1735,7 @@ document.addEventListener("fullscreenchange", ()=>{ if(!document.fullscreenEleme
 let f11 = false;
 window.addEventListener("resize", ()=>{ const isFs = !document.fullscreenElement && window.innerHeight >= screen.height-2 && window.innerWidth >= screen.width-2; if(isFs && !f11){ f11=true; present(true); } else if(!isFs && f11){ f11=false; present(false); } });
 document.addEventListener("keydown", e=>{
-  if(e.target.closest?.("select,input,textarea,[contenteditable=true]") || !$("#pmodal").hidden) return;
+  if(e.target.closest?.("select,input,textarea,[contenteditable=true]") || !$("#pmodal").hidden || !$("#gmodal").hidden) return;
   const k=e.key;
   if(["ArrowRight","PageDown"," ","Enter"].includes(k) && !e.target.closest?.("#list,button")){ e.preventDefault(); step(1); }
   else if(["ArrowLeft","PageUp","Backspace"].includes(k) && !e.target.closest?.("#list")){ e.preventDefault(); step(-1); }
@@ -1850,6 +1882,23 @@ function genPrompter(){
 }
 $("#bPrompt").onclick = ()=>{ $("#ptext").value = genPrompter(); $("#pminfo").textContent = "Pots editar el text abans de copiar-lo · " + new Date().toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"}); $("#pmodal").hidden = false; };
 $("#pClose").onclick = ()=>{ $("#pmodal").hidden = true; };
+// enviar el prompter al Google Docs (a través d'un petit Apps Script del mateix document)
+const GDOC_K = "canalte-gdoc-url"; let gPending = null;
+async function gSend(text, btn){
+  const url = localStorage.getItem(GDOC_K);
+  if(!url){ gPending = {text, btn}; $("#gurl").value = ""; $("#gmodal").hidden = false; return; }
+  const old = btn.textContent; btn.textContent = "Enviant…"; btn.disabled = true;
+  try{ const r = await fetch(url, {method:"POST", body: JSON.stringify({text})}); const j = await r.json().catch(()=>({}));
+    if(!r.ok || !j.ok) throw new Error(j.error || ("HTTP "+r.status));
+    btn.textContent = "✓ Enviat al Google Docs"; $("#syncst") && ($("#syncst").textContent = "Prompter enviat al Google Docs a les " + new Date().toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"}));
+  }catch(e){ btn.textContent = "✗ No s'ha pogut enviar"; alert("No s'ha pogut enviar el prompter al Google Docs.\n\nComprova que l'Apps Script està implementat com a aplicació web amb accés «Qualsevol». Si cal, torna a enganxar l'URL.\n\n("+e.message+")"); }
+  setTimeout(()=>{ btn.textContent = old; btn.disabled = false; }, 2500);
+}
+$("#bGsend").onclick = e => gSend(genPrompter(), e.currentTarget);
+$("#pSend").onclick = e => gSend($("#ptext").value, e.currentTarget);
+$("#gCopy").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("#gcode").value); }catch(e){ $("#gcode").select(); document.execCommand("copy"); } $("#gCopy").textContent = "Copiat!"; setTimeout(()=>$("#gCopy").textContent="Copia el codi",1500); };
+$("#gClose").onclick = ()=>{ $("#gmodal").hidden = true; gPending = null; };
+$("#gSave").onclick = ()=>{ const u = $("#gurl").value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(u)){ $("#gurl").focus(); return; } localStorage.setItem(GDOC_K, u); $("#gmodal").hidden = true; if(gPending){ const p = gPending; gPending = null; gSend(p.text, p.btn); } };
 $("#pCopy").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("#ptext").value); $("#pCopy").textContent="Copiat!"; }catch(e){ $("#ptext").select(); document.execCommand("copy"); $("#pCopy").textContent="Copiat!"; } setTimeout(()=>$("#pCopy").textContent="Copia el text",1500); };
 $("#pDown").onclick = ()=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([$("#ptext").value],{type:"text/plain;charset=utf-8"})); a.download="Prompter El Temps "+dateOf(0).toISOString().slice(0,10)+".txt"; a.click(); };
 

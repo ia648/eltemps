@@ -1454,7 +1454,7 @@ function muniMap(vals, colFn, labFn, ttl, sub, leg, src, note){
   const polys = Object.entries(geo).map(([n,d])=>{ const v = vals[n], c = v==null ? null : colFn(v); return `<path d="${d}" fill="${c||"#9aa7b4"}" fill-opacity="${c==="none"?0:c?.88:.4}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"><title>${esc(n)}</title></path>`; }).join("");
   const want = new Set(MLAB.map(nrm));
   // disseny: valor en una càpsula blanca i el nom a sota; si dues es toquen, se n'aparta una i una línia la uneix al poble
-  const lp = labFn ? Object.keys(geo).filter(n=>want.has(nrm(n)) && vals[n]!=null && C[n] && labFn(vals[n])!=null).map(n=>{ const nm = n.charAt(0).toUpperCase()+n.slice(1), lb = labFn(vals[n]), w = Math.max(nm.length*12.5, lb.length*22+26)+8; return {n, nm, lb, cx:C[n].x, cy:C[n].y, x:C[n].x-w/2, y:C[n].y-32, w, h:76}; }) : [];
+  const lp = labFn ? Object.keys(geo).filter(n=>want.has(nrm(n)) && vals[n]!=null && C[n] && labFn(vals[n])!=null).map(n=>{ const nm = n.charAt(0).toUpperCase()+n.slice(1), lb = labFn(vals[n]), w = Math.max(nm.length*12.5, lb.length*22+26)+8; return {n, nm, lb, cx:C[n].x, cy:C[n].y, x:C[n].x-w/2, y:C[n].y-32, w, h:90}; }) : [];
   const lpos = placeLabels(lp, 0, 0, [[40,190,430,760]]);
   const labs = lp.map((p,i)=>{ const c = lpos[i], mx = c.x+p.w/2, my = c.y+32;
     const ln = c.moved ? `<svg class="obl fd" style="--d:.4s" width="1920" height="1080"><line x1="${R(p.cx)}" y1="${R(p.cy)}" x2="${R(mx)}" y2="${R(my)}" stroke="#fff" stroke-width="2.5"/><circle cx="${R(p.cx)}" cy="${R(p.cy)}" r="5" fill="#fff"/></svg>` : "";

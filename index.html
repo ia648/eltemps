@@ -1805,7 +1805,7 @@ function genPrompter(){
     return up(p.join(", ")) + "."; };
   const add = (tag, txt) => out.push(`[${tag}]\n${txt}`);
   out.push(`EL TEMPS · ${dayName(0).toUpperCase()}, ${longDate(0).split(", ")[1].toUpperCase()}\n(Prompter generat a partir de les ${ids.length} pàgines visibles)`);
-  let opened = false; const open = () => { if(opened) return ""; opened = true; return "Què tal? " + head() + " "; };
+  let opened = false; const open = () => { if(opened) return ""; opened = true; return head() + " "; };
   const cams = ids.filter(id=>id.startsWith("ep-")); let photoN = 0;
   ids.forEach(id=>{
     if(id.startsWith("photo")){ const k = id.slice(5), pl = st.txt["place"+k]||"________", au = st.txt["author"+k]||"________";

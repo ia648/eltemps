@@ -1560,8 +1560,11 @@ const CAMORD = (()=>{ const d = new Date(); let a = (d.getFullYear()*10000+(d.ge
 const camTR = c => /Tortosa|Roquetes/.test(c.town+" "+(c.sub||""));
 function pickCams(){
   let ok = CAMORD.filter(c=>!CAMBAD.has(c.id)); if(!ok.length) ok = CAMORD;
+  // 3 càmeres: la 2a sempre d'una altra comarca; la 3a, la següent a l'atzar (mai dues de Tortosa/Roquetes)
   const a = ok[0], b = ok.find(c=>c!==a && c.com!==a.com && !(camTR(a)&&camTR(c)));
-  const keep = new Set([a,b].filter(Boolean).map(c=>"ep-"+c.id));
+  const pick = [a,b].filter(Boolean), c3 = ok.find(c=>!pick.includes(c) && !(camTR(c) && pick.some(camTR)) && !pick.some(p=>p.town===c.town || (p.com===c.com && p.com==="TA"))) || ok.find(c=>!pick.includes(c));
+  if(c3) pick.push(c3);
+  const keep = new Set(pick.map(c=>"ep-"+c.id));
   EPORTS.forEach(c=>{ st.hidden["ep-"+c.id] = !keep.has("ep-"+c.id); });
 }
 pickCams();
@@ -1772,7 +1775,7 @@ async function load(){
 
 
 /* ================== PÀGINES AUTOMÀTIQUES ==================
-   Sempre: 1 foto de l'espectador, 2 càmeres e-ports, Meteosat, previsió d'avui, demà i 3 dies.
+   Sempre: 1 foto de l'espectador, 3 càmeres e-ports, Meteosat, previsió d'avui, demà i 3 dies.
    La resta apareixen soles quan les dades ho mereixen i s'amaguen quan no. Si la periodista toca
    l'ull d'una pàgina, aquell dia mana ella (fins que premi «Torna a l'automàtic»). */
 const ALWAYS = ["photo","sat","d0","d1","days3"];

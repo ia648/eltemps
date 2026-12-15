@@ -747,6 +747,8 @@ const XEMA = "https://analisi.transparenciacatalunya.cat/resource/";
 const TECOM = ["terra alta","ribera d'ebre","baix ebre","montsia"];
 const norm = s => String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 let XST = null, XOBS = null, XERR = null;
+// pluja: menys d'1 mm (0,1–0,9) sol ser soroll del pluviòmetre → es compta com a 0 mm
+const rain0 = o => { Object.keys(o).forEach(k=>{ if(o[k] < 1) o[k] = 0; }); return o; };
 const RAINP = {today:"Avui", "24":"Últimes 24 hores", "48":"Últimes 48 hores", "72":"Últimes 72 hores", "168":"Últims 7 dies"};
 function rainFrom(){ const p = st.rain||"today"; let d; if(p==="today"){ d=new Date(); d.setHours(0,0,0,0); } else d = new Date(Date.now()-Number(p)*3600e3); return d.toISOString().slice(0,19); }
 const q = o => Object.entries(o).map(([k,v])=>k+"="+encodeURIComponent(v)).join("&");
@@ -761,7 +763,7 @@ async function loadObs(){
     const rows = await fetch(XEMA+"nzvn-apee.json?"+q({"$select":"codi_estacio,data_lectura,valor_lectura","$where":`codi_variable='35' AND data_lectura>='${rainFrom()}' AND codi_estacio in(${ids})`,"$limit":"50000"})).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); });
     const sum = {}, last = {}; let mx = "";
     rows.forEach(r=>{ const v = parseFloat(r.valor_lectura); if(isNaN(v)) return; sum[r.codi_estacio]=(sum[r.codi_estacio]||0)+v; if(r.data_lectura>(last[r.codi_estacio]||"")) last[r.codi_estacio]=r.data_lectura; if(r.data_lectura>mx) mx=r.data_lectura; });
-    XOBS = {sum, last, upto: mx}; XERR = null;
+    rain0(sum); XOBS = {sum, last, upto: mx}; XERR = null;
   }catch(e){ XERR = String(e); }
 }
 const utcLocalHM = s => { if(!s) return ""; const d = new Date(s.slice(0,19)+"Z"); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); };
@@ -1207,7 +1209,7 @@ async function loadAcc(){
     const rows = await fetch(XEMA+"nzvn-apee.json?"+q({"$select":"codi_estacio,data_lectura,valor_lectura","$where":`codi_variable='35' AND data_lectura>='${from.toISOString().slice(0,19)}' AND codi_estacio in(${ids})`,"$limit":"50000"})).then(r=>r.json());
     const today = d0.toISOString().slice(0,19), sd = {}, sa = {}; let mx = "";
     rows.forEach(r=>{ const v = parseFloat(r.valor_lectura); if(isNaN(v)) return; const c=r.codi_estacio; sa[c]=(sa[c]||0)+v; if(r.data_lectura>=today) sd[c]=(sd[c]||0)+v; if(r.data_lectura>mx) mx=r.data_lectura; });
-    ACC = {sd, sa, upto: mx, days};
+    rain0(sd); rain0(sa); ACC = {sd, sa, upto: mx, days};
   }catch(e){ ACC = ACC || null; } finally { ACCBUSY = false; }
 }
 function sAcc(){

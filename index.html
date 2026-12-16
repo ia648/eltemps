@@ -2074,7 +2074,7 @@ async function gSend(text, btn){
   const url = localStorage.getItem(GDOC_K);
   if(!url){ gPending = {text, btn}; $("#gurl").value = ""; $("#gmodal").hidden = false; return; }
   const old = btn.textContent; btn.textContent = "Enviant…"; btn.disabled = true;
-  try{ const r = await fetch(url, {method:"POST", body: JSON.stringify({text, paras: docParas(text)})}); const j = await r.json().catch(()=>({}));
+  try{ const r = await fetch(url, {method:"POST", body: JSON.stringify({text: String(text).replace(/\n/, "\nEnviat el " + new Date().toLocaleDateString("ca",{day:"numeric",month:"long"}) + " a les " + new Date().toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"}) + "\n"), paras: docParas(text)})}); const j = await r.json().catch(()=>({}));
     if(!r.ok || !j.ok) throw new Error(j.error || ("HTTP "+r.status));
     btn.textContent = "✓ Enviat al Google Docs"; $("#syncst") && ($("#syncst").textContent = "Prompter enviat al Google Docs a les " + new Date().toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"}));
   }catch(e){ btn.textContent = "✗ No s'ha pogut enviar"; alert("No s'ha pogut enviar el prompter al Google Docs.\n\nComprova que l'Apps Script està implementat com a aplicació web amb accés «Qualsevol». Si cal, torna a enganxar l'URL.\n\n("+e.message+")"); }

@@ -389,7 +389,7 @@ function doPost(e){
 .eriver{position:absolute;left:678px;top:172px;width:612px;height:690px;display:flex;border-radius:8px;overflow:hidden;box-shadow:0 10px 26px rgba(13,36,64,.25)}
 .eriver .eimg{width:180px;border-radius:0}
 .rbody{position:relative;flex:1;background:#6fa0c8;display:flex;flex-direction:column;align-items:center;padding-top:30px;color:var(--navy);text-align:center}
-.rt{font-size:52px;font-weight:600;line-height:1}
+.rt{font-size:52px;font-weight:900;line-height:1}
 .rs{font-size:32px;font-weight:600;margin-top:4px}
 .rf{font-size:84px;font-weight:900;color:#fff;line-height:1;margin-top:22px;white-space:nowrap;text-shadow:0 3px 8px rgba(0,0,0,.2)}
 .rd{margin-top:14px;background:#b8e08c;color:#10200a;font-size:44px;font-weight:800;padding:2px 14px}
@@ -1113,7 +1113,7 @@ function sList(id){
 
 
 /* ---- dades riu Ebre (editable) ---- */
-const EBRE0 = {p1n:"Ulldecona", p1pct:"100", p1hm:"9,1", p1top:"", p2n:"Flix", p2pct:"69", p2hm:"2,9", p2top:"11", flow:"1.305", diff:"+1.060", diffl:"setmana anterior", eco:"100", src:"Confederació Hidrogràfica de l'Ebre"};
+const EBRE0 = {p1n:"Ulldecona", p1pct:"100", p1hm:"9,1", p1top:"11", p2n:"Flix", p2pct:"69", p2hm:"2,9", p2top:"11", flow:"1.305", diff:"+1.060", diffl:"setmana anterior", eco:"100", src:"Confederació Hidrogràfica de l'Ebre"};
 const EILL = {
   lake:`<defs><linearGradient id="el1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8d4ea"/><stop offset=".45" stop-color="#dfeaf3"/></linearGradient></defs><rect width="170" height="330" fill="url(#el1)"/><path d="M0 150 L40 70 L75 120 L115 50 L170 130 V230 H0z" fill="#4f7a4a"/><path d="M0 170 L55 110 L100 160 L170 120 V240 H0z" fill="#3c6338"/><rect y="215" width="170" height="115" fill="#5e8f99"/><g stroke="#cfe3ea" stroke-width="2" opacity=".6"><line class="wave" x1="20" y1="250" x2="70" y2="250"/><line class="wave" style="animation-delay:-1.5s" x1="90" y1="285" x2="150" y2="285"/></g><path d="M0 205 h170" stroke="#8a8f8a" stroke-width="5"/><g fill="#8a8f8a">${[10,40,70,100,130,160].map(x=>`<rect x="${x}" y="205" width="5" height="16"/>`).join("")}</g>`,
   dam:`<defs><linearGradient id="el2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa4ad"/><stop offset="1" stop-color="#d7dde2"/></linearGradient></defs><rect width="170" height="330" fill="url(#el2)"/><rect y="120" width="170" height="26" fill="#a9a59a"/><g fill="#8c887d">${[0,42,84,126].map(x=>`<rect x="${x+12}" y="146" width="20" height="90"/>`).join("")}</g><rect y="230" width="170" height="100" fill="#4d5a5c"/><g stroke="#c9d3d6" stroke-width="2" opacity=".7"><line class="wave" x1="10" y1="260" x2="60" y2="260"/><line class="wave" style="animation-delay:-1s" x1="80" y1="290" x2="150" y2="290"/></g>`,
@@ -1683,6 +1683,7 @@ async function camProbe(){
   camRepick();
 }
 if(!st.mig5){ Object.entries(st.lists||{}).forEach(([k,l])=>{ if(l && LISTS[k] && !LISTS[k].nosub) l.sub = "Últimes 24 hores"; }); st.mig5 = 1; try{ save(); }catch(e){} }
+if(!st.mig8){ if(st.ebre && !st.ebre.p1top) st.ebre.p1top = "11"; st.mig8 = 1; try{ save(); }catch(e){} }
 if(!st.mig7){ const g = st.lists?.lgust; if(g && g.t==="Ràtxes màximes de vent") g.t = "Ratxes màximes de vent"; st.mig7 = 1; try{ save(); }catch(e){} }
 if(!st.mig6){ const L = st.lists||{}; if(L.lmax) L.lmax.sub = "Ahir"; if(L.lmin) L.lmin.sub = "Avui"; st.mig6 = 1; try{ save(); }catch(e){} }
 if(!st.mig3){ Object.values(st.lists||{}).forEach(l=>{ if(Array.isArray(l.rows) && l.rows.length>3) l.rows = l.rows.slice(0,3); }); st.mig3 = 1; try{ save(); }catch(e){} }
@@ -2131,7 +2132,7 @@ async function ullFill(btn){
     if(!r.ok) throw new Error(r.status===403||r.status===404 ? "la clau de GitHub no té permís per a «Actions» (lectura i escriptura)" : "GitHub "+r.status);
     for(let i=0;i<24;i++){ await new Promise(res=>setTimeout(res, 7000)); say("Llegint embalses.net… " + (i+1)*7 + " s");
       const f = await ghGet("dades/ulldecona.json").catch(()=>null); if(!f) continue; const d = JSON.parse(f.text); if(d.at === prevAt) continue;
-      st.ebre = Object.assign({}, st.ebre||{}, {p1n:"Ulldecona", p1pct: String(Math.round(parseFloat(String(d.pct).replace(",",".")))), p1hm: String(d.hm3)}); save();
+      st.ebre = Object.assign({}, st.ebre||{}, {p1n:"Ulldecona", p1pct: String(Math.round(parseFloat(String(d.pct).replace(",",".")))), p1hm: String(d.hm3), p1top: String(d.cap || "11")}); save();
       const el = document.getElementById("sl-ebre"); if(el) el.querySelector(".inner").innerHTML = BYID.ebre.r();
       syncSt("Pantà d'Ulldecona: " + d.pct + " % · " + d.hm3 + " hm³ (dades del " + d.date + ", embalses.net)"); return; }
     throw new Error("GitHub ha tardat massa; torna-ho a provar d'aquí a un minut");

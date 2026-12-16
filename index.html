@@ -1472,11 +1472,15 @@ function sFire(off){
 }
 /* ---- mapa animat de previsió de pluja (48 h, cada hora interpolada, estil radar) ---- */
 // trams de color marcats (estil The Weather Network / TV): pluja de verd a vermell, neu en blaus
-const RAIN_B = [[0.2,"#5fe05a","0,2–0,5"],[0.5,"#16a832","0,5–1"],[1,"#5cc6f4","1–2"],[2,"#2a7fe0","2–4"],[4,"#1c3db5","4–8"],[8,"#f6e01a","8–16"],[16,"#f7961a","16–32"],[32,"#e2201b","+32"]]; // verd → blau → groc → taronja → vermell
+const RAIN_B = [[0.2,"#3ff03a","0,2–0,5"],[0.5,"#20c030","0,5–1"],[1,"#2ccff2","1–2"],[2,"#2a72e2","2–4"],[4,"#a24fec","4–8"],[8,"#7d1c9c","8–16"],[16,"#e2201c","16–32"],[32,"#f5a21a","+32"]]; // verd → blau → lila → vermell → taronja
 const SNOW_B = [[0.1,"#a6dcf7","Feble"],[0.5,"#5aa6ee","Moderada"],[1.5,"#2f62d4","Forta"],[3,"#5a2fb4","Molt forta"]];
 const hexRGB = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const RAIN_C = RAIN_B.map(b=>[b[0],hexRGB(b[1])]), SNOW_C = SNOW_B.map(b=>[b[0],hexRGB(b[1])]);
-const RAIN_S = RAIN_B.map(b=>[b[0],b[1]]), rainRGB = scaleRGB(RAIN_S); // degradat suau amb els mateixos colors
+const RAIN_S = RAIN_B.map(b=>[b[0],b[1]]);
+// color de la pluja: degradat, però amb els canvis de color concentrats a prop de cada llindar (vores més marcades)
+function rainRGB(v){ const C = RAIN_C; if(v<=C[0][0]) return C[0][1]; if(v>=C[C.length-1][0]) return C[C.length-1][1];
+  let i = 0; while(v >= C[i+1][0]) i++; const fr = Math.log(v/C[i][0])/Math.log(C[i+1][0]/C[i][0]), x = Math.min(1, Math.max(0, (fr-.3)/.4)), f = x*x*(3-2*x);
+  return C[i][1].map((c,k)=>Math.round(c+(C[i+1][1][k]-c)*f)); }
 const band = (C, v) => { let c = null; for(const b of C){ if(v>=b[0]) c = b[1]; } return c; };
 const RG = {lon0:-0.45, lat0:40.32, d:0.11, nx:24, ny:12}; // tot el mapa visible (fins a 2,08 E i 41,53 N)
 let RAINF = null, RAINFP = null, RAINRAF = null;
@@ -1522,7 +1526,7 @@ async function rainStart(sl){
         const v = bil(RAINF.v); // tota la precipitació es mostra com a pluja
         if(v < 0.1){ img.data[o+3] = 0; continue; }
         const c = rainRGB(Math.max(v, 0.2)); img.data[o]=c[0]; img.data[o+1]=c[1]; img.data[o+2]=c[2];
-        img.data[o+3] = v < 0.22 ? (v-0.1)/0.12*205 : Math.min(245, 205 + 14*Math.log2(v/0.22)); } }
+        img.data[o+3] = v < 0.16 ? (v-0.1)/0.06*220 : Math.min(248, 220 + 9*Math.log2(v/0.16)); } }
     oc.putImageData(img, 0, 0); ctx.clearRect(0,0,1920,1080); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(off, 0, 0, 1920, 1080);
     fill.style.width = (p/(N-1)*100).toFixed(1)+"%";
     const dt = new Date(RAINF.t[0] + p*3600e3); tm.textContent = dt.toLocaleDateString("ca",{weekday:"long"}).replace(/^./,m=>m.toUpperCase()) + " · " + String(dt.getHours()).padStart(2,"0") + " h";
@@ -1951,10 +1955,11 @@ function storeSegs(text){
   blocks.forEach(b=>{ const k = gen.findIndex((g,i)=>i>=j && g.tag===b.tag); if(k>=0){ segs.push({id:gen[k].id, txt:b.txt}); j = k+1; } });
   st.pseg = {day: todayKey(), segs}; save();
 }
-let VREC = null, VON = false, VHEARD = "", VSEG = null, VLAST = 0;
-function vSetSlide(){ const id = order()[cur], s = promptSegs().filter(x=>x.id===id).map(x=>x.txt).join(" "); VSEG = s ? vnorm(s) : null; VHEARD = ""; vInfo(); }
+let VREC = null, VON = false, VHEARD = "", VSEG = null, VLAST = 0, VFIN = "", VERR = "";
+function vSetSlide(){ const id = order()[cur], s = promptSegs().filter(x=>x.id===id).map(x=>x.txt).join(" "); VSEG = s ? vnorm(s) : null; VHEARD = ""; VFIN = ""; vInfo(); }
 function vInfo(msg){ const el = $("#vst"); if(!el) return; if(msg){ el.textContent = msg; return; }
-  el.textContent = !VON ? "" : !VSEG ? "🎙 Escoltant · aquesta pàgina no té text: passa-la a mà" : `🎙 Escoltant · ${Math.round(vProgress()*100)} % del text de la pàgina`; }
+  const last = vnorm(VHEARD).slice(-8).join(" ");
+  el.innerHTML = !VON ? "" : (VERR ? `<span style="color:#ffb3a8">⚠ ${esc(VERR)}</span><br>` : "") + (!VSEG ? "🎙 Escoltant · aquesta pàgina no té text: passa-la a mà" : `🎙 Escoltant · ${Math.round(vProgress()*100)} % del text de la pàgina`) + `<br><span style="color:#cfe0ef">Sento: ${last ? "«…"+esc(last)+"»" : "(encara res)"}</span>`; }
 // alineació: quantes paraules del text de la pàgina s'han sentit en ordre (es toleren salts i paraules diferents)
 function vAlign(){ if(!VSEG) return {p:0, end:false}; const h = vnorm(VHEARD); let p = 0;
   h.forEach(w=>{ for(let k=p; k<Math.min(VSEG.length, p+7); k++){ if(VSEG[k]===w || (w.length>4 && VSEG[k].slice(0,5)===w.slice(0,5))){ p = k+1; break; } } });
@@ -1966,11 +1971,12 @@ function vStart(){
   if(!SR){ alert("Aquest navegador no té reconeixement de veu. Fes servir Google Chrome."); return; }
   if(!st.pseg || st.pseg.day!==todayKey()) genPrompter();
   VREC = new SR(); VREC.lang = "ca-ES"; VREC.continuous = true; VREC.interimResults = true; VON = true;
-  let finals = "";
-  VREC.onresult = e => { let interim = ""; for(let i=e.resultIndex;i<e.results.length;i++){ const r = e.results[i]; if(r.isFinal) finals += " " + r[0].transcript; else interim += " " + r[0].transcript; }
-    VHEARD = finals + " " + interim; const a = vAlign(); vInfo();
-    if(a.end && Date.now()-VLAST > 2500){ VLAST = Date.now(); finals = ""; const v = visibleIds(), i = v.indexOf(order()[cur]); if(i>=0 && i < v.length-1){ step(1); } else vInfo("🎙 Última pàgina"); } };
-  VREC.onerror = e => { if(e.error==="not-allowed"||e.error==="service-not-allowed"){ VON = false; vBtn(); alert("Cal donar permís al micròfon perquè l'app pugui escoltar."); } };
+  VREC.onresult = e => { VERR = ""; let interim = ""; for(let i=e.resultIndex;i<e.results.length;i++){ const r = e.results[i]; if(r.isFinal) VFIN += " " + r[0].transcript; else interim += " " + r[0].transcript; }
+    VHEARD = VFIN + " " + interim; const a = vAlign(); vInfo();
+    if(a.end && Date.now()-VLAST > 2500){ VLAST = Date.now(); VFIN = ""; const v = visibleIds(), i = v.indexOf(order()[cur]); if(i>=0 && i < v.length-1){ step(1); } else vInfo("🎙 Última pàgina"); } };
+  VREC.onerror = e => { const M = {"not-allowed":"Chrome no té permís per fer servir el micròfon (icona del cadenat a la barra d'adreces)", "service-not-allowed":"Aquest navegador no deixa fer servir el reconeixement de veu: fes servir Google Chrome", "audio-capture":"No es troba cap micròfon en aquest ordinador", "network":"Sense connexió amb el servei de veu de Google", "no-speech":"No se sent ningú parlar (comprova el micròfon)", "language-not-supported":"El català no està disponible en aquest navegador"};
+    VERR = M[e.error] || ("Error de veu: " + e.error); vInfo();
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture"||e.error==="language-not-supported"){ VON = false; vBtn(); alert(VERR); } };
   VREC.onend = () => { if(VON){ try{ VREC.start(); }catch(e){} } };
   try{ VREC.start(); }catch(e){} vSetSlide(); vBtn();
 }

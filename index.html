@@ -1128,7 +1128,7 @@ function sEbre(){
   const neg = String(d.diff).trim().startsWith("-")||String(d.diff).trim().startsWith("−");
   return `${mosaic()}${title("Dades riu Ebre")}${pant("1","lake",172)}${pant("2","dam",532)}
   <div class="eriver an" style="--d:.45s">${img("riu","river",200,700)}<div class="rbody"><span class="rt">Cabal riu Ebre</span><span class="rs">al seu pas per Tortosa</span><span class="rf">${ce("flow")}&nbsp;m³/s</span><span class="rd${neg?" neg":""}">${ce("diff")}&nbsp;m³/s</span><span class="rdl">${ce("diffl")}</span><svg class="rriver" viewBox="0 0 120 150" width="150" height="170"><path d="M70 0 C10 30 110 70 60 110 C40 128 50 140 40 150" stroke="#cfeefc" stroke-width="34" fill="none" stroke-linecap="round"/></svg><div class="reco"><span>Cabal ecològic marcat per llei</span><b>${ce("eco")}&nbsp;m³/s</b></div></div></div>
-  <div class="src">Font: ${ce("src")}</div><div class="ledit lcol" style="left:auto;right:40px;top:auto;bottom:130px;align-items:flex-end"><button type="button" data-ebrefill>Actualitza amb el SAIH Ebre</button><a class="btn" style="font-size:18px;color:#fff;background:#24384f;padding:6px 12px;border-radius:8px" href="https://www.embalses.net/pantano-668-ulldecona.html" target="_blank" rel="noopener">Dades pantà d'Ulldecona</a><span style="font-size:18px;color:#24384f;background:#fff;padding:4px 10px;border-radius:6px">${esc(st.ebreAt||"Flix i cabal: automàtic · Ulldecona: a mà")}</span></div>`;
+  <div class="src">Font: ${ce("src")}</div><div class="ledit lcol" style="left:auto;right:40px;top:auto;bottom:130px;align-items:flex-end"><button type="button" data-ebrefill>Actualitza amb el SAIH Ebre</button><button type="button" data-ullfill>Actualitza Ulldecona</button><a class="btn" style="font-size:18px;color:#fff;background:#24384f;padding:6px 12px;border-radius:8px" href="https://www.embalses.net/pantano-668-ulldecona.html" target="_blank" rel="noopener">Dades pantà d'Ulldecona</a><span style="font-size:18px;color:#24384f;background:#fff;padding:4px 10px;border-radius:6px">${esc(st.ebreAt||"Flix i cabal: automàtic · Ulldecona: a mà")}</span></div>`;
 }
 /* cabal de l'Ebre a Tortosa (A027) i pantà de Flix (E002) en directe des del SAIH Ebre (CHE). Ulldecona és de la CHJ (no accessible): a mà */
 async function ebreFill(){
@@ -1814,6 +1814,7 @@ stage.addEventListener("input", e=>{ const k=e.target.dataset?.txt; if(k){ st.tx
   const lid = e.target.dataset?.l; if(lid){ const d = listData(lid), f = e.target.dataset.f, v = e.target.textContent.trim(); if(f==="t"||f==="sub") d[f]=v; else d.rows[+e.target.dataset.r][+f]=v; listSave(lid,d); if(lid==="lgust"&&f==="0"){ const s = e.target.closest(".lv"); if(s) s.style.cssText = lvStyle(lid,v,LISTS[lid].c); } } });
 stage.addEventListener("keydown", e=>{ if((e.target.dataset?.l!==undefined || e.target.dataset?.e!==undefined || e.target.dataset?.tm!==undefined) && e.key==="Enter"){ e.preventDefault(); e.target.blur(); } });
 stage.addEventListener("click", e=>{
+  const ub = e.target.closest("[data-ullfill]"); if(ub){ e.stopPropagation(); ullFill(ub); return; }
   const eb = e.target.closest("[data-ebrefill]"); if(eb){ e.stopPropagation(); eb.textContent="Llegint…"; ebreFill(); return; }
   const sb = e.target.closest("[data-lsub],[data-tsub]");
   if(sb){ e.stopPropagation(); const v = sb.dataset.v;
@@ -2117,6 +2118,25 @@ async function ghPut(path, text, msg){
   const sha = cur.ok ? (await cur.json()).sha : undefined;
   const r = await fetch(GH_API+path, {method:"PUT", headers:h, body: JSON.stringify({message:msg, content:b64enc(text), branch:GH.branch, sha})});
   if(!r.ok) throw new Error("GitHub "+r.status+(r.status===401||r.status===403?" (clau no vàlida o sense permís)":""));
+}
+/* pantà d'Ulldecona: només quan es demana. L'app engega a GitHub un procés que llegeix embalses.net
+   (des del navegador no es pot: la web ho bloqueja) i desa dades/ulldecona.json; quan hi és, omple la pàgina del riu Ebre */
+async function ullFill(btn){
+  const tk = ghToken(); if(!tk){ $("#kmodal").hidden = false; return; }
+  const say = s => { btn.textContent = s; }; btn.disabled = true;
+  try{
+    const before = await ghGet("dades/ulldecona.json").catch(()=>null), prevAt = before ? JSON.parse(before.text).at : "";
+    say("Demanant les dades…");
+    const r = await fetch("https://api.github.com/repos/"+GH.owner+"/"+GH.repo+"/actions/workflows/ulldecona.yml/dispatches", {method:"POST", headers:{"Accept":"application/vnd.github+json","Authorization":"Bearer "+tk,"Content-Type":"application/json"}, body: JSON.stringify({ref: GH.branch})});
+    if(!r.ok) throw new Error(r.status===403||r.status===404 ? "la clau de GitHub no té permís per a «Actions» (lectura i escriptura)" : "GitHub "+r.status);
+    for(let i=0;i<24;i++){ await new Promise(res=>setTimeout(res, 7000)); say("Llegint embalses.net… " + (i+1)*7 + " s");
+      const f = await ghGet("dades/ulldecona.json").catch(()=>null); if(!f) continue; const d = JSON.parse(f.text); if(d.at === prevAt) continue;
+      st.ebre = Object.assign({}, st.ebre||{}, {p1n:"Ulldecona", p1pct: String(Math.round(parseFloat(String(d.pct).replace(",",".")))), p1hm: String(d.hm3)}); save();
+      const el = document.getElementById("sl-ebre"); if(el) el.querySelector(".inner").innerHTML = BYID.ebre.r();
+      syncSt("Pantà d'Ulldecona: " + d.pct + " % · " + d.hm3 + " hm³ (dades del " + d.date + ", embalses.net)"); return; }
+    throw new Error("GitHub ha tardat massa; torna-ho a provar d'aquí a un minut");
+  }catch(e){ alert("No s'han pogut actualitzar les dades d'Ulldecona: " + e.message); }
+  finally{ btn.disabled = false; btn.textContent = "Actualitza Ulldecona"; }
 }
 async function syncSave(){
   if(!ghToken()){ $("#kmodal").hidden = false; return; }

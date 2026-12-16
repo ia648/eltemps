@@ -1471,19 +1471,23 @@ function sFire(off){
   return `<div class="map">${baseMap()}</div><svg class="fmuni" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">${firePolys(off)}</svg>${title("Risc d'incendi · "+relName(off), longDate(off))}${fireLeg(off)}${fireNote(off)}<span class="fsrc">Font: Pla Alfa · Agents Rurals (Generalitat)</span>`;
 }
 /* ---- mapa animat de previsió de pluja (48 h, cada hora interpolada, estil radar) ---- */
-const RAIN_S = [[0.2,"#4da3ff"],[0.5,"#1f6fe0"],[1,"#0a4fc0"],[2,"#12a33c"],[4,"#f0cc12"],[8,"#f27a0c"],[16,"#dc1a22"],[32,"#9c0d86"]];
-const rainRGB = scaleRGB(RAIN_S);
+// trams de color marcats (estil The Weather Network / TV): pluja de verd a vermell, neu en blaus
+const RAIN_B = [[0.2,"#4fe04f","0,2–0,5"],[0.5,"#20b030","0,5–1"],[1,"#0c8a24","1–2"],[2,"#06601a","2–4"],[4,"#f6e01a","4–8"],[8,"#f7961a","8–16"],[16,"#e2201b","16–32"],[32,"#9e0f1a","+32"]];
+const SNOW_B = [[0.1,"#a6dcf7","Feble"],[0.5,"#5aa6ee","Moderada"],[1.5,"#2f62d4","Forta"],[3,"#5a2fb4","Molt forta"]];
+const hexRGB = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const RAIN_C = RAIN_B.map(b=>[b[0],hexRGB(b[1])]), SNOW_C = SNOW_B.map(b=>[b[0],hexRGB(b[1])]);
+const band = (C, v) => { let c = null; for(const b of C){ if(v>=b[0]) c = b[1]; } return c; };
 const RG = {lon0:-0.45, lat0:40.32, d:0.11, nx:24, ny:12}; // tot el mapa visible (fins a 2,08 E i 41,53 N)
 let RAINF = null, RAINFP = null, RAINRAF = null;
 function loadRainFP(){ if(!RAINFP || (RAINF && Date.now()-RAINF.at > 3600e3)) RAINFP = loadRainF().catch(e=>{ console.error("pluja prevista", e); RAINFP = null; }); return RAINFP; }
 async function loadRainF(){
-  const CK = "canalte-pluja-grid-v2", now = Date.now(); let o = null;
+  const CK = "canalte-pluja-grid-v3", now = Date.now(); let o = null;
   try{ o = JSON.parse(localStorage.getItem(CK)||"null"); if(o && now-o.at > 3600e3) o = null; }catch(e){}
   if(!o){ const lat = [], lon = [];
     for(let j=0;j<RG.ny;j++) for(let i=0;i<RG.nx;i++){ lat.push((RG.lat0+j*RG.d).toFixed(2)); lon.push((RG.lon0+i*RG.d).toFixed(2)); }
-    const js = await fetch("https://api.open-meteo.com/v1/forecast?latitude="+lat.join(",")+"&longitude="+lon.join(",")+"&hourly=precipitation&forecast_hours=25&timezone=GMT").then(r=>{ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
+    const js = await fetch("https://api.open-meteo.com/v1/forecast?latitude="+lat.join(",")+"&longitude="+lon.join(",")+"&hourly=precipitation,snowfall&forecast_hours=25&timezone=GMT").then(r=>{ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
     const arr = Array.isArray(js) ? js : [js];
-    o = {at: now, t: arr[0].hourly.time.map(s=>Date.parse(s+"Z")), v: arr.map(x=>x.hourly.precipitation.map(y=>y||0))};
+    o = {at: now, t: arr[0].hourly.time.map(s=>Date.parse(s+"Z")), v: arr.map(x=>x.hourly.precipitation.map(y=>y||0)), s: arr.map(x=>(x.hourly.snowfall||[]).map(y=>y||0))};
     try{ localStorage.setItem(CK, JSON.stringify(o)); }catch(e){} }
   RAINF = o; return o;
 }
@@ -1496,15 +1500,16 @@ function sRainF(){
   const note = !RAINF ? `<div class="fnote">Carregant la previsió de pluja…</div>` : mx < 1 ? `<div class="fnote">No es preveu pluja a les Terres de l'Ebre en les pròximes 24 hores</div>` : "";
   return `<div class="map">${baseMap()}</div><canvas class="rcv" width="1920" height="1080"></canvas>${title("Previsió de pluja", "Pròximes 24 hores")}
   <div class="rbar an" style="--d:.3s"><div class="rfill"></div><span class="rl0">Ara</span><span class="rl1">+12 h</span><span class="rl2">+24 h</span></div>
-  ${sideLegend("Pluja", RAIN_S, "mm/h", 260)}${note}<span class="fsrc">Font: Open-Meteo · previsió per hores</span>`;
+  ${sideLegendCat("Pluja · mm/h", RAIN_B.map(b=>[b[1],b[2]]).reverse(), 262)}${RAINF && RAINF.s?.some(x=>x.some(y=>y>=0.1)) ? sideLegendCat("Neu", SNOW_B.map(b=>[b[1],b[2]]).reverse(), 262).replace(";top:262px", ";top:262px;left:334px") : ""}${note}<span class="fsrc">Font: Open-Meteo · previsió per hores</span>`;
 }
 async function rainStart(sl){
   rainStop(); await loadRainFP(); if(!sl.classList.contains("on") || !RAINF) return;
   sl.querySelector(".inner").innerHTML = sRainF();
-  const cv = sl.querySelector(".rcv"), ctx = cv.getContext("2d"), W = 192, H = 108, off = document.createElement("canvas"); off.width = W; off.height = H;
+  const cv = sl.querySelector(".rcv"), ctx = cv.getContext("2d"), W = 480, H = 270, off = document.createElement("canvas"); off.width = W; off.height = H;
   const oc = off.getContext("2d"), img = oc.createImageData(W, H), [a,b,c,d] = MAP.bbox, N = RAINF.t.length;
   const fill = sl.querySelector(".rfill"), tm = sl.querySelector(".ttl small"), STEP = 380; let t0 = null;
-  const val = (k, f, i, j) => { const s = RAINF.v[j*RG.nx+i]; if(!s) return 0; return s[k]*(1-f) + s[Math.min(k+1,N-1)]*f; };
+  const val = (k, f, i, j, A=RAINF.v) => { const s = A[j*RG.nx+i]; if(!s || !s.length) return 0; return s[k]*(1-f) + s[Math.min(k+1,N-1)]*f; };
+  const hasSnow = RAINF.s?.some(x=>x.some(y=>y>0));
   const draw = ts => {
     if(!sl.classList.contains("on")) return rainStop();
     if(t0==null) t0 = ts; const p = Math.min((N-1), (ts-t0)/STEP), k = Math.floor(p), f = p-k;
@@ -1512,10 +1517,11 @@ async function rainStart(sl){
       for(let x=0;x<W;x++){ const lon = a + (x+.5)/W*(b-a), gi = (lon-RG.lon0)/RG.d, o = (y*W+x)*4;
         if(gi<0||gj<0||gi>RG.nx-1||gj>RG.ny-1){ img.data[o+3] = 0; continue; }
         const i0 = Math.floor(gi), j0 = Math.floor(gj), i1 = Math.min(i0+1,RG.nx-1), j1 = Math.min(j0+1,RG.ny-1), u = gi-i0, w = gj-j0;
-        const v = (val(k,f,i0,j0)*(1-u)+val(k,f,i1,j0)*u)*(1-w) + (val(k,f,i0,j1)*(1-u)+val(k,f,i1,j1)*u)*w;
-        if(v < 0.12){ img.data[o+3] = 0; continue; }
-        const [r,g,bb] = rainRGB(Math.max(v,0.2)); img.data[o]=r; img.data[o+1]=g; img.data[o+2]=bb;
-        img.data[o+3] = v < 0.25 ? (v-0.12)/0.13*175 : Math.min(240, 175 + 22*Math.log2(v/0.25)); } }
+        const bil = A => (val(k,f,i0,j0,A)*(1-u)+val(k,f,i1,j0,A)*u)*(1-w) + (val(k,f,i0,j1,A)*(1-u)+val(k,f,i1,j1,A)*u)*w;
+        const v = bil(RAINF.v), sn = hasSnow ? bil(RAINF.s) : 0;
+        const c = sn >= 0.1 ? band(SNOW_C, sn) : band(RAIN_C, v);
+        if(!c){ img.data[o+3] = 0; continue; }
+        img.data[o]=c[0]; img.data[o+1]=c[1]; img.data[o+2]=c[2]; img.data[o+3] = 225; } }
     oc.putImageData(img, 0, 0); ctx.clearRect(0,0,1920,1080); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(off, 0, 0, 1920, 1080);
     fill.style.width = (p/(N-1)*100).toFixed(1)+"%";
     const dt = new Date(RAINF.t[0] + p*3600e3); tm.textContent = dt.toLocaleDateString("ca",{weekday:"long"}).replace(/^./,m=>m.toUpperCase()) + " · " + String(dt.getHours()).padStart(2,"0") + " h";

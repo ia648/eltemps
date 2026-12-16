@@ -1472,7 +1472,7 @@ function sFire(off){
 }
 /* ---- mapa animat de previsió de pluja (48 h, cada hora interpolada, estil radar) ---- */
 // trams de color marcats (estil The Weather Network / TV): pluja de verd a vermell, neu en blaus
-const RAIN_B = [[0.2,"#4fe04f","0,2–0,5"],[0.5,"#20b030","0,5–1"],[1,"#0c8a24","1–2"],[2,"#06601a","2–4"],[4,"#f6e01a","4–8"],[8,"#f7961a","8–16"],[16,"#e2201b","16–32"],[32,"#9e0f1a","+32"]];
+const RAIN_B = [[0.2,"#5fe05a","0,2–0,5"],[0.5,"#16a832","0,5–1"],[1,"#5cc6f4","1–2"],[2,"#2a7fe0","2–4"],[4,"#1c3db5","4–8"],[8,"#f6e01a","8–16"],[16,"#f7961a","16–32"],[32,"#e2201b","+32"]]; // verd → blau → groc → taronja → vermell
 const SNOW_B = [[0.1,"#a6dcf7","Feble"],[0.5,"#5aa6ee","Moderada"],[1.5,"#2f62d4","Forta"],[3,"#5a2fb4","Molt forta"]];
 const hexRGB = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const RAIN_C = RAIN_B.map(b=>[b[0],hexRGB(b[1])]), SNOW_C = SNOW_B.map(b=>[b[0],hexRGB(b[1])]);
@@ -1500,7 +1500,7 @@ function sRainF(){
   const note = !RAINF ? `<div class="fnote">Carregant la previsió de pluja…</div>` : mx < 1 ? `<div class="fnote">No es preveu pluja a les Terres de l'Ebre en les pròximes 24 hores</div>` : "";
   return `<div class="map">${baseMap()}</div><canvas class="rcv" width="1920" height="1080"></canvas>${title("Previsió de pluja", "Pròximes 24 hores")}
   <div class="rbar an" style="--d:.3s"><div class="rfill"></div><span class="rl0">Ara</span><span class="rl1">+12 h</span><span class="rl2">+24 h</span></div>
-  ${sideLegendCat("Pluja · mm/h", RAIN_B.map(b=>[b[1],b[2]]).reverse(), 262)}${RAINF && RAINF.s?.some(x=>x.some(y=>y>=0.1)) ? sideLegendCat("Neu", SNOW_B.map(b=>[b[1],b[2]]).reverse(), 262).replace(";top:262px", ";top:262px;left:334px") : ""}${note}<span class="fsrc">Font: Open-Meteo · previsió per hores</span>`;
+  ${sideLegendCat("Pluja · mm/h", RAIN_B.map(b=>[b[1],b[2]]).reverse(), 262)}${note}<span class="fsrc">Font: Open-Meteo · previsió per hores</span>`;
 }
 async function rainStart(sl){
   rainStop(); await loadRainFP(); if(!sl.classList.contains("on") || !RAINF) return;
@@ -1518,8 +1518,7 @@ async function rainStart(sl){
         if(gi<0||gj<0||gi>RG.nx-1||gj>RG.ny-1){ img.data[o+3] = 0; continue; }
         const i0 = Math.floor(gi), j0 = Math.floor(gj), i1 = Math.min(i0+1,RG.nx-1), j1 = Math.min(j0+1,RG.ny-1), u = gi-i0, w = gj-j0;
         const bil = A => (val(k,f,i0,j0,A)*(1-u)+val(k,f,i1,j0,A)*u)*(1-w) + (val(k,f,i0,j1,A)*(1-u)+val(k,f,i1,j1,A)*u)*w;
-        const v = bil(RAINF.v), sn = hasSnow ? bil(RAINF.s) : 0;
-        const c = sn >= 0.1 ? band(SNOW_C, sn) : band(RAIN_C, v);
+        const c = band(RAIN_C, bil(RAINF.v)); // tota la precipitació es mostra com a pluja
         if(!c){ img.data[o+3] = 0; continue; }
         img.data[o]=c[0]; img.data[o+1]=c[1]; img.data[o+2]=c[2]; img.data[o+3] = 225; } }
     oc.putImageData(img, 0, 0); ctx.clearRect(0,0,1920,1080); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(off, 0, 0, 1920, 1080);

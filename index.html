@@ -91,6 +91,8 @@ a.btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
       <a class="btn" id="bGopen" href="https://docs.google.com/document/d/1JUgPCtC7n96FYE7kY5Y8rIC1hTByomQiCcFFDbVNgus/edit" target="_blank" rel="noopener">📄 Obre el Google Docs del prompter</a>
       <button class="btn pri" id="bSync" type="button">☁ Desa per a l'emissió</button>
       <button class="btn" id="bKey" type="button" title="Clau de GitHub per desar">🔑</button>
+      <button class="btn" id="bVoice" type="button" title="L'app escolta el presentador i passa de pàgina quan acaba el text de cada una">🎙 Avança amb la veu</button>
+      <div id="vst" style="font-size:13px;color:#9fd3a8;min-height:0"></div>
       <button class="btn" id="bAuto" type="button" title="Torna a decidir les pàgines segons les dades d'avui">⟲ Torna a l'automàtic</button>
     </div>
     <label class="set">Dia del programa
@@ -1501,7 +1503,7 @@ async function rainStart(sl){
   sl.querySelector(".inner").innerHTML = sRainF();
   const cv = sl.querySelector(".rcv"), ctx = cv.getContext("2d"), W = 192, H = 108, off = document.createElement("canvas"); off.width = W; off.height = H;
   const oc = off.getContext("2d"), img = oc.createImageData(W, H), [a,b,c,d] = MAP.bbox, N = RAINF.t.length;
-  const fill = sl.querySelector(".rfill"), tm = sl.querySelector(".ttl small"), STEP = 650; let t0 = null;
+  const fill = sl.querySelector(".rfill"), tm = sl.querySelector(".ttl small"), STEP = 380; let t0 = null;
   const val = (k, f, i, j) => { const s = RAINF.v[j*RG.nx+i]; if(!s) return 0; return s[k]*(1-f) + s[Math.min(k+1,N-1)]*f; };
   const draw = ts => {
     if(!sl.classList.contains("on")) return rainStop();
@@ -1705,7 +1707,7 @@ function preloadPages(curId){
   if(keep.has("sl-fire0")||keep.has("sl-fire1")) loadFireP();
   if(["tmx0","tmx1","tmn1","uv0","uv1","snow24"].some(x=>keep.has("sl-"+x))) loadMuniP();
 }
-function show(id, fromNav){
+function show(id, fromNav){ setTimeout(()=>{ if(typeof VON!=="undefined" && VON) vSetSlide(); }, 0);
   const ids = order(); if(!BYID[id]) id = ids[0];
   stage.querySelectorAll(".sl.on").forEach(e=>e.classList.remove("on"));
   const el = document.getElementById("sl-"+id); if(!el) return;
@@ -1845,6 +1847,7 @@ document.addEventListener("keydown", e=>{
   if(e.target.closest?.("select,input,textarea,[contenteditable=true]") || !$("#pmodal").hidden || !$("#gmodal").hidden) return;
   const k=e.key;
   if(["ArrowRight","PageDown"," ","Enter"].includes(k) && !e.target.closest?.("#list,button")){ e.preventDefault(); step(1); }
+  if(k==="v"||k==="V"){ VON ? vStop() : vStart(); }
   else if(["ArrowLeft","PageUp","Backspace"].includes(k) && !e.target.closest?.("#list")){ e.preventDefault(); step(-1); }
   else if(k==="Home"){ show(visibleIds()[0]); } else if(k==="End"){ const v=visibleIds(); show(v[v.length-1]); }
   else if(k==="f"||k==="F") full();
@@ -1924,7 +1927,51 @@ function autoVis(){
 function autoKick(){ autoVis(); Promise.allSettled([loadGustP(), loadDustP(), loadFireP(), loadMuniP(), loadRainFP(), loadModsP()]).then(autoVis); }
 $("#bAuto").onclick = ()=>{ st.man = {day: todayKey(), ids:{}}; autoVis(); show(order()[cur]); };
 
+/* ================== AVANÇ AMB LA VEU ==================
+   Chrome escolta el presentador (reconeixement de veu en català) i segueix el text del prompter de la pàgina que
+   hi ha a l'aire; quan sent les últimes paraules del bloc, passa a la pàgina següent. Les fletxes i el clicker
+   continuen funcionant. Res d'això surt a la pantalla d'emissió. */
+const VSTOP = new Set("i a o e el la els les l d de del dels en amb per que es un una uns unes al als ha han hi ho li lo mos ens ja no si se s n com més cap fins pel pels sobre".split(" "));
+const vnorm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[’']/g," ").replace(/[^a-z0-9ç·\s]/g," ").replace(/\d+[.,]\d+/g,m=>m.replace(/[.,]/,"")).split(/\s+/).filter(Boolean);
+function promptSegs(){
+  if(st.pseg && st.pseg.day===todayKey() && st.pseg.segs?.length) return st.pseg.segs;
+  return PSEGS.map(s=>({id:s.id, txt:s.txt}));
+}
+// quan s'envia o s'edita el prompter, desa el text definitiu de cada pàgina (perquè l'ordinador d'emissió segueixi el mateix text)
+function storeSegs(text){
+  genPrompter(); const gen = PSEGS.slice(), blocks = String(text).split(/\n\s*\n/).map(b=>{ const m = b.match(/^\[([^\]]+)\]\n?([\s\S]*)$/); return m ? {tag:m[1].trim(), txt:m[2].trim()} : null; }).filter(Boolean);
+  const segs = []; let j = 0;
+  blocks.forEach(b=>{ const k = gen.findIndex((g,i)=>i>=j && g.tag===b.tag); if(k>=0){ segs.push({id:gen[k].id, txt:b.txt}); j = k+1; } });
+  st.pseg = {day: todayKey(), segs}; save();
+}
+let VREC = null, VON = false, VHEARD = "", VSEG = null, VLAST = 0;
+function vSetSlide(){ const id = order()[cur], s = promptSegs().filter(x=>x.id===id).map(x=>x.txt).join(" "); VSEG = s ? vnorm(s) : null; VHEARD = ""; vInfo(); }
+function vInfo(msg){ const el = $("#vst"); if(!el) return; if(msg){ el.textContent = msg; return; }
+  el.textContent = !VON ? "" : !VSEG ? "🎙 Escoltant · aquesta pàgina no té text: passa-la a mà" : `🎙 Escoltant · ${Math.round(vProgress()*100)} % del text de la pàgina`; }
+// alineació: quantes paraules del text de la pàgina s'han sentit en ordre (es toleren salts i paraules diferents)
+function vAlign(){ if(!VSEG) return {p:0, end:false}; const h = vnorm(VHEARD); let p = 0;
+  h.forEach(w=>{ for(let k=p; k<Math.min(VSEG.length, p+7); k++){ if(VSEG[k]===w || (w.length>4 && VSEG[k].slice(0,5)===w.slice(0,5))){ p = k+1; break; } } });
+  const tail = VSEG.slice(-6).filter(w=>!VSTOP.has(w)), recent = new Set(h.slice(-14)), hitTail = tail.filter(w=>recent.has(w)).length;
+  return {p, end: (p >= VSEG.length-2) || (p >= VSEG.length*0.75 && tail.length && hitTail >= Math.min(2, tail.length))}; }
+function vProgress(){ return VSEG ? Math.min(1, vAlign().p/VSEG.length) : 0; }
+function vStart(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ alert("Aquest navegador no té reconeixement de veu. Fes servir Google Chrome."); return; }
+  if(!st.pseg || st.pseg.day!==todayKey()) genPrompter();
+  VREC = new SR(); VREC.lang = "ca-ES"; VREC.continuous = true; VREC.interimResults = true; VON = true;
+  let finals = "";
+  VREC.onresult = e => { let interim = ""; for(let i=e.resultIndex;i<e.results.length;i++){ const r = e.results[i]; if(r.isFinal) finals += " " + r[0].transcript; else interim += " " + r[0].transcript; }
+    VHEARD = finals + " " + interim; const a = vAlign(); vInfo();
+    if(a.end && Date.now()-VLAST > 2500){ VLAST = Date.now(); finals = ""; const v = visibleIds(), i = v.indexOf(order()[cur]); if(i>=0 && i < v.length-1){ step(1); } else vInfo("🎙 Última pàgina"); } };
+  VREC.onerror = e => { if(e.error==="not-allowed"||e.error==="service-not-allowed"){ VON = false; vBtn(); alert("Cal donar permís al micròfon perquè l'app pugui escoltar."); } };
+  VREC.onend = () => { if(VON){ try{ VREC.start(); }catch(e){} } };
+  try{ VREC.start(); }catch(e){} vSetSlide(); vBtn();
+}
+function vStop(){ VON = false; try{ VREC?.stop(); }catch(e){} VREC = null; vBtn(); vInfo(); }
+function vBtn(){ const b = $("#bVoice"); if(b){ b.textContent = VON ? "⏹ Atura l'avanç amb la veu" : "🎙 Avança amb la veu"; b.classList.toggle("pri", VON); } }
+$("#bVoice").onclick = ()=> VON ? vStop() : vStart();
 /* ================== GENERADOR DEL PROMPTER ================== */
+let PSEGS = [];
 function genPrompter(){
   // to i estructura dels temps de L'Ebre Notícies: «Què tal?», titular del dia, fotos, càmeres en directe encadenades,
   // mapes, demà comparat amb avui, resta de dies i «Ho anirem explicant aquí, a l'Espai del Temps»
@@ -1943,11 +1990,12 @@ function genPrompter(){
     if(dif>=3) p.push("continuem amb unes temperatures força altes per a l'època de l'any"); else if(dif<=-3) p.push("tenim unes temperatures més baixes del que és habitual per a estes dates"); else p.push("continuem amb unes temperatures normals per a l'època de l'any");
     if(r0>=2) p.push("i la notícia d'avui és la pluja"); else if(r1>=2) p.push("però la notícia serà la pluja que arribarà demà"); else if(Math.max(g0,g1)>=60) p.push(`i el protagonista serà el vent, amb ratxes de més de ${Math.floor(Math.max(g0,g1)/10)*10} quilòmetres per hora`);
     return up(p.join(", ")) + "."; };
-  const add = (tag, txt) => out.push(`[${tag}]\n${txt}`);
+  let curId = null; PSEGS = [];
+  const add = (tag, txt) => { out.push(`[${tag}]\n${txt}`); PSEGS.push({id:curId, tag, txt}); };
   out.push(`EL TEMPS · ${dayName(0).toUpperCase()}, ${longDate(0).split(", ")[1].toUpperCase()}\n(Prompter generat a partir de les ${ids.length} pàgines visibles${MODS?" · previsió contrastada amb ECMWF, ICON, Météo-France i GFS":""}. Abans d'emetre, contrasta-ho amb la previsió oficial del Meteocat i l'AEMET)`);
   let opened = false; const open = () => { if(opened) return ""; opened = true; return head() + " "; };
   const cams = ids.filter(id=>id.startsWith("ep-")); let photoN = 0;
-  ids.forEach(id=>{
+  ids.forEach(id=>{ curId = id;
     if(id.startsWith("photo")){ const k = id.slice(5), pl = st.txt["place"+k]||"________", au = st.txt["author"+k]||"________";
       add("FOTO DE L'ESPECTADOR", photoN++===0 ? `${open()}I comencem amb esta fotografia que mos envia ${au} des de ${pl}. [Comentar la imatge.]` : `I també mos arriba esta altra imatge des de ${pl}, que mos envia ${au}. Moltes gràcies!`); return; }
     const pre = open();
@@ -2003,8 +2051,8 @@ async function gSend(text, btn){
   }catch(e){ btn.textContent = "✗ No s'ha pogut enviar"; alert("No s'ha pogut enviar el prompter al Google Docs.\n\nComprova que l'Apps Script està implementat com a aplicació web amb accés «Qualsevol». Si cal, torna a enganxar l'URL.\n\n("+e.message+")"); }
   setTimeout(()=>{ btn.textContent = old; btn.disabled = false; }, 2500);
 }
-$("#bGsend").onclick = e => gSend(genPrompter(), e.currentTarget);
-$("#pSend").onclick = e => gSend($("#ptext").value, e.currentTarget);
+$("#bGsend").onclick = e => { const tx = genPrompter(); storeSegs(tx); gSend(tx, e.currentTarget); };
+$("#pSend").onclick = e => { storeSegs($("#ptext").value); gSend($("#ptext").value, e.currentTarget); };
 $("#gCopy").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("#gcode").value); }catch(e){ $("#gcode").select(); document.execCommand("copy"); } $("#gCopy").textContent = "Copiat!"; setTimeout(()=>$("#gCopy").textContent="Copia el codi",1500); };
 $("#gClose").onclick = ()=>{ $("#gmodal").hidden = true; gPending = null; };
 $("#gSave").onclick = ()=>{ const u = $("#gurl").value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(u)){ $("#gurl").focus(); return; } localStorage.setItem(GDOC_K, u); $("#gmodal").hidden = true; if(gPending){ const p = gPending; gPending = null; gSend(p.text, p.btn); } };
@@ -2019,7 +2067,7 @@ $("#pDown").onclick = ()=>{ const a=document.createElement("a"); a.href=URL.crea
 const GH = {owner:"ia648", repo:"eltemps", branch:"main"};
 const GH_API = `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/`;
 const EMISSIO = /emissio/i.test(location.hash||"");
-const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays","man","order","orderDay","pf"];
+const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays","man","order","orderDay","pf","pseg"];
 let REMOTE = null;
 const ghToken = () => { try{ return localStorage.getItem("canalte-gh-token")||""; }catch(e){ return ""; } };
 const syncSt = t => { const e = $("#syncst"); if(e) e.textContent = t; };

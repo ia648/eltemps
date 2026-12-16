@@ -1469,37 +1469,39 @@ function sFire(off){
   return `<div class="map">${baseMap()}</div><svg class="fmuni" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">${firePolys(off)}</svg>${title("Risc d'incendi · "+relName(off), longDate(off))}${fireLeg(off)}${fireNote(off)}<span class="fsrc">Font: Pla Alfa · Agents Rurals (Generalitat)</span>`;
 }
 /* ---- mapa animat de previsió de pluja (48 h, cada hora interpolada, estil radar) ---- */
-const RAIN_S = [[0.1,"#b9dcff"],[0.5,"#6fb1ff"],[1,"#2f7fe6"],[2,"#22b14c"],[4,"#f0d12a"],[8,"#f28c1e"],[16,"#e0262e"],[32,"#a3168e"]];
+const RAIN_S = [[0.2,"#4da3ff"],[0.5,"#1f6fe0"],[1,"#0a4fc0"],[2,"#12a33c"],[4,"#f0cc12"],[8,"#f27a0c"],[16,"#dc1a22"],[32,"#9c0d86"]];
 const rainRGB = scaleRGB(RAIN_S);
-const RG = {lon0:-0.25, lat0:40.40, d:0.1, nx:17, ny:11};
+const RG = {lon0:-0.45, lat0:40.32, d:0.11, nx:24, ny:12}; // tot el mapa visible (fins a 2,08 E i 41,53 N)
 let RAINF = null, RAINFP = null, RAINRAF = null;
 function loadRainFP(){ if(!RAINFP || (RAINF && Date.now()-RAINF.at > 3600e3)) RAINFP = loadRainF().catch(e=>{ console.error("pluja prevista", e); RAINFP = null; }); return RAINFP; }
 async function loadRainF(){
-  const CK = "canalte-pluja-grid-v1", now = Date.now(); let o = null;
+  const CK = "canalte-pluja-grid-v2", now = Date.now(); let o = null;
   try{ o = JSON.parse(localStorage.getItem(CK)||"null"); if(o && now-o.at > 3600e3) o = null; }catch(e){}
   if(!o){ const lat = [], lon = [];
     for(let j=0;j<RG.ny;j++) for(let i=0;i<RG.nx;i++){ lat.push((RG.lat0+j*RG.d).toFixed(2)); lon.push((RG.lon0+i*RG.d).toFixed(2)); }
-    const js = await fetch("https://api.open-meteo.com/v1/forecast?latitude="+lat.join(",")+"&longitude="+lon.join(",")+"&hourly=precipitation&forecast_hours=49&timezone=GMT").then(r=>{ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
+    const js = await fetch("https://api.open-meteo.com/v1/forecast?latitude="+lat.join(",")+"&longitude="+lon.join(",")+"&hourly=precipitation&forecast_hours=25&timezone=GMT").then(r=>{ if(!r.ok) throw new Error("http "+r.status); return r.json(); });
     const arr = Array.isArray(js) ? js : [js];
     o = {at: now, t: arr[0].hourly.time.map(s=>Date.parse(s+"Z")), v: arr.map(x=>x.hourly.precipitation.map(y=>y||0))};
     try{ localStorage.setItem(CK, JSON.stringify(o)); }catch(e){} }
   RAINF = o; return o;
 }
 function rainStop(){ if(RAINRAF) cancelAnimationFrame(RAINRAF); RAINRAF = null; }
-function rainTotals(){ if(!RAINF) return null; const tot = RAINF.v.map(s=>s.reduce((a,b)=>a+b,0)); return {max: Math.max(...tot), tot}; }
+function rainTotals(){ if(!RAINF) return null; // només els punts de les Terres de l'Ebre
+  const tot = RAINF.v.map((s,k)=>{ const lon = RG.lon0+(k%RG.nx)*RG.d, lat = RG.lat0+Math.floor(k/RG.nx)*RG.d; return (lon>=0.15 && lon<=0.95 && lat>=40.5 && lat<=41.3) ? s.reduce((a,b)=>a+b,0) : 0; });
+  return {max: Math.max(...tot), tot}; }
 function sRainF(){
   const tt = rainTotals(), mx = tt ? tt.max : null;
-  const note = !RAINF ? `<div class="fnote">Carregant la previsió de pluja…</div>` : mx < 1 ? `<div class="fnote">No es preveu pluja a les Terres de l'Ebre en les pròximes 48 hores</div>` : "";
-  return `<div class="map">${baseMap()}</div><canvas class="rcv" width="1920" height="1080"></canvas>${title("Previsió de pluja", "Pròximes 48 hores")}
-  <div class="rbar an" style="--d:.3s"><div class="rfill"></div><span class="rl0">Ara</span><span class="rl1">+24 h</span><span class="rl2">+48 h</span></div>
+  const note = !RAINF ? `<div class="fnote">Carregant la previsió de pluja…</div>` : mx < 1 ? `<div class="fnote">No es preveu pluja a les Terres de l'Ebre en les pròximes 24 hores</div>` : "";
+  return `<div class="map">${baseMap()}</div><canvas class="rcv" width="1920" height="1080"></canvas>${title("Previsió de pluja", "Pròximes 24 hores")}
+  <div class="rbar an" style="--d:.3s"><div class="rfill"></div><span class="rl0">Ara</span><span class="rl1">+12 h</span><span class="rl2">+24 h</span></div>
   ${sideLegend("Pluja", RAIN_S, "mm/h", 260)}${note}<span class="fsrc">Font: Open-Meteo · previsió per hores</span>`;
 }
 async function rainStart(sl){
   rainStop(); await loadRainFP(); if(!sl.classList.contains("on") || !RAINF) return;
   sl.querySelector(".inner").innerHTML = sRainF();
-  const cv = sl.querySelector(".rcv"), ctx = cv.getContext("2d"), W = 96, H = 54, off = document.createElement("canvas"); off.width = W; off.height = H;
+  const cv = sl.querySelector(".rcv"), ctx = cv.getContext("2d"), W = 192, H = 108, off = document.createElement("canvas"); off.width = W; off.height = H;
   const oc = off.getContext("2d"), img = oc.createImageData(W, H), [a,b,c,d] = MAP.bbox, N = RAINF.t.length;
-  const fill = sl.querySelector(".rfill"), tm = sl.querySelector(".ttl small"), STEP = 420; let t0 = null;
+  const fill = sl.querySelector(".rfill"), tm = sl.querySelector(".ttl small"), STEP = 650; let t0 = null;
   const val = (k, f, i, j) => { const s = RAINF.v[j*RG.nx+i]; if(!s) return 0; return s[k]*(1-f) + s[Math.min(k+1,N-1)]*f; };
   const draw = ts => {
     if(!sl.classList.contains("on")) return rainStop();
@@ -1509,8 +1511,9 @@ async function rainStart(sl){
         if(gi<0||gj<0||gi>RG.nx-1||gj>RG.ny-1){ img.data[o+3] = 0; continue; }
         const i0 = Math.floor(gi), j0 = Math.floor(gj), i1 = Math.min(i0+1,RG.nx-1), j1 = Math.min(j0+1,RG.ny-1), u = gi-i0, w = gj-j0;
         const v = (val(k,f,i0,j0)*(1-u)+val(k,f,i1,j0)*u)*(1-w) + (val(k,f,i0,j1)*(1-u)+val(k,f,i1,j1)*u)*w;
-        if(v < 0.1){ img.data[o+3] = 0; continue; }
-        const [r,g,bb] = rainRGB(v); img.data[o]=r; img.data[o+1]=g; img.data[o+2]=bb; img.data[o+3] = Math.min(215, 120 + v*40); } }
+        if(v < 0.12){ img.data[o+3] = 0; continue; }
+        const [r,g,bb] = rainRGB(Math.max(v,0.2)); img.data[o]=r; img.data[o+1]=g; img.data[o+2]=bb;
+        img.data[o+3] = v < 0.25 ? (v-0.12)/0.13*175 : Math.min(240, 175 + 22*Math.log2(v/0.25)); } }
     oc.putImageData(img, 0, 0); ctx.clearRect(0,0,1920,1080); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(off, 0, 0, 1920, 1080);
     fill.style.width = (p/(N-1)*100).toFixed(1)+"%";
     const dt = new Date(RAINF.t[0] + p*3600e3); tm.textContent = dt.toLocaleDateString("ca",{weekday:"long"}).replace(/^./,m=>m.toUpperCase()) + " · " + String(dt.getHours()).padStart(2,"0") + " h";
@@ -1627,7 +1630,7 @@ const SLIDES = [
   {id:"obs", t:"Mapa de pluja d'avui", g:"Meteocat XEMA en directe", r:sObs, live:1},
   {id:"acc", t:"Mapa pluja d'avui + acumulada", g:"Meteocat XEMA en directe", r:sAcc, live:1},
   {id:"lrain", t:"Pluja (a mà)", g:"Llista editable", r:()=>sList("lrain"), hide:1},
-  {id:"rainfc", t:"Mapa previsió de pluja · 48 h", g:"Animat · Open-Meteo", r:sRainF, hide:1},
+  {id:"rainfc", t:"Mapa previsió de pluja · 24 h", g:"Animat · Open-Meteo", r:sRainF, hide:1},
   {id:"lrainacc", t:"Pluja acumulada temporal (a mà)", g:"Llista editable", r:()=>sList("lrainacc"), hide:1},
   {id:"lsnow", t:"Neu (a mà)", g:"Llista editable", r:()=>sList("lsnow"), hide:1},
   {id:"snow24", t:"Mapa neu acumulada · últimes 24 h", g:"Per municipis · Open-Meteo", r:sSnow24, hide:1},
@@ -1901,7 +1904,7 @@ function autoRules(){
     [0,1].forEach(o=>{ const a = mx(o); if(a.length){ const x = Math.max(...a); R["tmx"+o] = [x>=NMAX[m]+AUTO_TH.calor || x>=35, `fins a ${T(x)}º`]; } const u = uv(o); if(u.length){ const x = Math.max(...u); R["uv"+o] = [x>=8, `UV ${Math.round(x)}`]; } });
     const b = mn(1); if(b.length){ const x = Math.min(...b); R.tmn1 = [x<=NMIN[m]-AUTO_TH.fred || x<=0, `fins a ${T(x)}º`]; }
     if(sn.length){ const x = Math.max(...sn); R.snow24 = [x>=1, x>=0.1 ? `${x.toFixed(1).replace(".",",")} cm` : "sense neu"]; } }
-  const rt = rainTotals(); if(rt) R.rainfc = [rt.max>=2, `fins a ${MM(rt.max)} mm en 48 h`];
+  const rt = rainTotals(); if(rt) R.rainfc = [rt.max>=2, `fins a ${MM(rt.max)} mm en 24 h`];
   const fl = num(ebreD().flow); if(!isNaN(fl) && st.ebre) R.ebre = [fl>=AUTO_TH.ebre, `${ebreD().flow} m³/s`];
   return R;
 }
@@ -1972,7 +1975,7 @@ function genPrompter(){
       add("PREVISIÓ · DEMÀ", W ? `${pre}I per demà, ${dayName(1).toLowerCase()}, ${sky(1)}. Les màximes ${tr}: entre els ${T(x.lo.v)} graus que tindríem cap a ${x.lo.n} i els ${T(x.hi.v)} cap a ${x.hi.n}.${vent(1)}${mar(1)}${contrast(1, rainDay(1))}` : "[Previsió de demà]"); }
     else if(id==="days3"){ const d = [2,3,4].map(o=>({o, r:rainDay(o), t:region("temperature_2m_max",o)})); const plj = d.filter(x=>x.r>=2).map(x=>dayName(x.o).toLowerCase());
       add("PREVISIÓ 3 DIES", W ? `${pre}I la resta de dies, ${d.map(x=>`${dayName(x.o).toLowerCase()} ${sky(x.o)}, amb màximes al voltant dels ${T(x.t)} graus`).join("; ")}.${plj.length?` Atenció a ${plj.length>1 ? plj.slice(0,-1).join(", ")+" i "+plj[plj.length-1] : plj[0]}, que podria arribar la pluja.`:""}${d.map(x=>contrast(x.o, x.r)).find(Boolean)||""}` : "[Propers dies]"); }
-    else if(id==="rainfc"){ const rt = rainTotals(); add("PREVISIÓ DE PLUJA · 48 H", rt ? (rt.max>=1 ? `${pre}Al mapa de previsió de pluja veiem com entrarà la pluja durant les pròximes 48 hores: en alguns punts se'n podrien acumular fins a ${MM(rt.max)} litres per metre quadrat.${contrast(1, rainDay(1))}` : `${pre}De moment, no es preveu pluja en les pròximes 48 hores.`) : "[Previsió de pluja]"); }
+    else if(id==="rainfc"){ const rt = rainTotals(); add("PREVISIÓ DE PLUJA · 24 H", rt ? (rt.max>=1 ? `${pre}Al mapa de previsió de pluja veiem com entrarà la pluja durant les pròximes 24 hores: en alguns punts se'n podrien acumular fins a ${MM(rt.max)} litres per metre quadrat.${contrast(1, rainDay(1))}` : `${pre}De moment, no es preveu pluja en les pròximes 24 hores.`) : "[Previsió de pluja]"); }
     else if(id==="tmx0"||id==="tmx1"||id==="tmn1"){ const o = id==="tmx0"?0:1, k = id==="tmn1"?"tn":"tx", v = Object.entries(muniVal(k,o)).sort((a,b)=> k==="tx" ? b[1]-a[1] : a[1]-b[1]);
       add((k==="tx"?"MÀXIMES":"MÍNIMES")+" PREVISTES · "+relName(o).toUpperCase(), v.length ? `${pre}${o?"Demà":"Avui"}, per municipis, les ${k==="tx"?"màximes més altes":"mínimes més baixes"} seran a ${v[0][0]}, amb ${T(v[0][1])} graus${v[1]?`, i a ${v[1][0]}, amb ${T(v[1][1])}`:""}${k==="tx"&&v.length>2?`, mentre que on menys pujaran serà a ${v[v.length-1][0]}, amb ${T(v[v.length-1][1])}`:""}.` : "[Temperatures per municipis]"); }
     else if(id==="uv0"||id==="uv1"){ const o = id==="uv0"?0:1, x = Math.max(0,...Object.values(muniVal("uv",o))), c = UVC.reduce((a,r)=> x>=r[0] ? r : a, UVC[0]);

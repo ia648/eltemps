@@ -299,6 +299,8 @@ function doPost(e){
 .drop img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
 .drop.fit img{object-fit:contain}
 .drop.has[data-key^="photo"]{background:#14243a}
+.drop.vid[data-key^="photo"]{background:transparent}
+.drop video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
 .drop.hot{outline:6px solid var(--accent)}
 #app.present .drop:not(.has){visibility:hidden}
 .ph1{position:absolute;left:0;top:0;width:100%;height:100%}
@@ -870,7 +872,7 @@ function sNow(){
 // enquadrament de les fotos de l'espectador: mida (zoom), posició (arrossegant) i «sencera» o «omple la pantalla»
 function pfGet(k){ st.pf = st.pf || {}; return Object.assign({z:1, x:50, y:50, fit:false}, st.pf[k]||{}); }
 function pfStyle(k){ if(!/^photo/.test(k)) return ""; const f = pfGet(k); return `object-fit:${f.fit?"contain":"cover"};object-position:${f.x}% ${f.y}%;transform:scale(${f.z});transform-origin:${f.x}% ${f.y}%`; }
-function dropZone(key, style, label, fit){ const src = st.imgs[key]; return `<div class="drop${src?" has":""}${fit?" fit":""}" data-key="${key}" style="${style}" tabindex="0" role="button" aria-label="${esc(label)}">${src?`<img alt="" draggable="false" style="${pfStyle(key)}" src="${src}">`:`<span>${esc(label)}<br><small style="font-size:22px;font-weight:400">Clica, arrossega o enganxa (Ctrl+V) una imatge</small></span>`}</div>`; }
+function dropZone(key, style, label, fit){ const src = st.imgs[key], vd = st.vids?.[key]; return `<div class="drop${src||vd?" has":""}${vd?" vid":""}${fit?" fit":""}" data-key="${key}" style="${style}" tabindex="0" role="button" aria-label="${esc(label)}">${vd ? vidTag(key) : src?`<img alt="" draggable="false" style="${pfStyle(key)}" src="${src}">`:`<span>${esc(label)}<br><small style="font-size:22px;font-weight:400">Clica, arrossega o enganxa (Ctrl+V) una imatge</small></span>`}</div>`; }
 const ICO_IG = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#fff"/></svg>`;
 const ICO_X = `<svg viewBox="0 0 24 24" fill="#fff"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8zM16.7 19.2h1.7L7.4 4.7H5.6z"/></svg>`;
 const ICO_WA = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c.5 2 2 3.6 4 4.3l1.2-1.1 2 .9c-.2 1-1 1.8-2 1.8A6.5 6.5 0 0 1 7.8 9c0-1 .8-1.8 1.8-2l.9 2z" fill="#fff" stroke="none"/></svg>`;
@@ -1778,10 +1780,35 @@ $("#list").addEventListener("click", e=>{
 });
 $("#list").addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.classList.contains("it")) show(e.target.dataset.id); });
 
+/* ---- vídeos de l'espectador: es guarden al navegador (IndexedDB) i, en desar per a l'emissió, es pugen a GitHub ---- */
+const MDB = (()=>{ let p; const db = () => p || (p = new Promise((res,rej)=>{ const r = indexedDB.open("canalte-media",1); r.onupgradeneeded = ()=>r.result.createObjectStore("m"); r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); }));
+  const tx = async (mode, fn) => { const d = await db(); return new Promise((res,rej)=>{ const t = d.transaction("m",mode), q = fn(t.objectStore("m")); t.oncomplete = ()=>res(q?.result); t.onerror = ()=>rej(t.error); }); };
+  return {put:(k,v)=>tx("readwrite",s=>s.put(v,k)), get:k=>tx("readonly",s=>s.get(k)), del:k=>tx("readwrite",s=>s.delete(k))}; })();
+const VURL = {};
+const vidPath = k => { const v = st.vids[k]; return `dades/vid-${k}.${v.ext||"mp4"}`; };
+const vidSrc = k => VURL[k] || (vidPath(k) + "?v=" + st.vids[k].v);
+const vidStyle = k => st.pf?.[k] ? pfStyle(k) : "object-fit:cover";
+const vidTag = k => `<video muted loop autoplay playsinline preload="auto" data-vk="${k}" style="${vidStyle(k)}" src="${vidSrc(k)}"></video>`;
+// vídeo vertical: es veu sencer, ampliat un 20 %, amb el fons de la presentació als costats
+stage.addEventListener("loadedmetadata", e=>{ const v = e.target; if(!v.dataset?.vk) return; const vert = v.videoHeight > v.videoWidth; v.dataset.vert = vert ? 1 : "";
+  if(!st.pf?.[v.dataset.vk]) v.style.cssText = vert ? "object-fit:contain;transform:scale(1.2)" : "object-fit:cover"; v.play?.().catch(()=>{}); }, true);
+// a l'ordinador d'emissió el vídeo pot tardar un minut a estar publicat: es torna a provar
+stage.addEventListener("error", e=>{ const v = e.target; if(v.tagName!=="VIDEO" || !v.dataset?.vk || VURL[v.dataset.vk]) return; setTimeout(()=>{ if(v.isConnected) v.src = vidSrc(v.dataset.vk) + "&r=" + Date.now(); }, 20000); }, true);
+async function vidHydrate(){ for(const k of Object.keys(st.vids||{})){ if(VURL[k]) continue; try{ const b = await MDB.get(k); if(b && st.vids[k] && b.v === st.vids[k].v){ VURL[k] = URL.createObjectURL(b.blob); stage.querySelectorAll(`video[data-vk="${k}"]`).forEach(v=>{ v.src = VURL[k]; }); } }catch(e){} } }
+function setVid(key, file){
+  if(file.size > 80*1024*1024){ alert("El vídeo fa " + Math.round(file.size/1048576) + " MB. Ha de fer menys de 80 MB (retalla'l o exporta'l més lleuger)."); return; }
+  const v = Date.now(), ext = (file.name.split(".").pop()||"mp4").toLowerCase().replace(/[^a-z0-9]/g,"") || "mp4";
+  st.vids = st.vids || {}; st.vids[key] = {v, ext, name: file.name, size: file.size}; delete st.imgs[key];
+  if(VURL[key]) URL.revokeObjectURL(VURL[key]); VURL[key] = URL.createObjectURL(file);
+  MDB.put(key, {v, blob: file}).catch(e=>console.error("vídeo", e)); save();
+  stage.querySelectorAll(`.drop[data-key="${key}"]`).forEach(z=>{ z.classList.add("has","vid"); z.innerHTML = vidTag(key); });
+}
 /* ---- imatges (foto i avisos) ---- */
 let hotZone = null;
 function setImg(key, file){
+  if(file && file.type.startsWith("video/") && /^photo/.test(key)) return setVid(key, file);
   if(!file || !file.type.startsWith("image/")) return;
+  if(st.vids?.[key]){ delete st.vids[key]; MDB.del(key).catch(()=>{}); stage.querySelectorAll(`.drop[data-key="${key}"]`).forEach(z=>z.classList.remove("vid")); }
   const fr = new FileReader();
   fr.onload = () => { const im = new Image(); im.onload = () => { const max=1920, sc=Math.min(1, max/Math.max(im.width, im.height)); const cv=document.createElement("canvas"); cv.width=R(im.width*sc); cv.height=R(im.height*sc); cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height); const url = cv.toDataURL("image/jpeg", .86);
       st.imgs[key]=url; save(); stage.querySelectorAll(`.drop[data-key="${key}"]`).forEach(z=>{ z.classList.add("has"); z.innerHTML=`<img alt="" draggable="false" style="${pfStyle(key)}" src="${url}">`; }); }; im.src = fr.result; };
@@ -1789,7 +1816,7 @@ function setImg(key, file){
 }
 const picker = Object.assign(document.createElement("input"),{type:"file",accept:"image/*"}); picker.style.display="none"; document.body.appendChild(picker);
 let pfDrag = null, pfMoved = false;
-function pfApply(k){ stage.querySelectorAll(`.drop[data-key="${k}"] img`).forEach(im=>{ im.style.cssText = pfStyle(k); }); }
+function pfApply(k){ stage.querySelectorAll(`.drop[data-key="${k}"] img, .drop[data-key="${k}"] video`).forEach(im=>{ im.style.cssText = pfStyle(k); }); }
 stage.addEventListener("click", e=>{ const b = e.target.closest("[data-pf]"); if(!b) return; e.stopPropagation(); const k = b.dataset.k, f = pfGet(k);
   if(b.dataset.pf==="fit"){ f.fit = !f.fit; b.textContent = f.fit ? "Omple la pantalla" : "Foto sencera"; }
   else if(b.dataset.pf==="zin") f.z = Math.min(4, +(f.z*1.1).toFixed(3)); else if(b.dataset.pf==="zout") f.z = Math.max(.4, +(f.z/1.1).toFixed(3));
@@ -1801,7 +1828,7 @@ window.addEventListener("pointermove", e=>{ if(!pfDrag) return; const dx = e.cli
   const f = Object.assign({}, pfDrag.f); f.x = Math.max(0, Math.min(100, pfDrag.f.x - dx/pfDrag.w*100/f.z)); f.y = Math.max(0, Math.min(100, pfDrag.f.y - dy/pfDrag.h*100/f.z)); st.pf[pfDrag.k] = f; pfApply(pfDrag.k); });
 window.addEventListener("pointerup", ()=>{ if(pfDrag && pfMoved) save(); pfDrag = null; });
 stage.addEventListener("click", e=>{ if(pfMoved){ e.stopPropagation(); e.preventDefault(); pfMoved = false; } }, true);
-stage.addEventListener("click", e=>{ const z=e.target.closest(".drop"); if(!z||$("#app").classList.contains("present")) return; picker.dataset.key=z.dataset.key; picker.click(); });
+stage.addEventListener("click", e=>{ const z=e.target.closest(".drop"); if(!z||$("#app").classList.contains("present")) return; picker.dataset.key=z.dataset.key; picker.accept = /^photo/.test(z.dataset.key) ? "image/*,video/*" : "image/*"; picker.click(); });
 picker.addEventListener("change", ()=>{ setImg(picker.dataset.key, picker.files[0]); picker.value=""; });
 stage.addEventListener("dragover", e=>{ const z=e.target.closest(".drop"); if(z){ e.preventDefault(); z.classList.add("hot"); } });
 stage.addEventListener("dragleave", e=>{ e.target.closest?.(".drop")?.classList.remove("hot"); });
@@ -2012,7 +2039,7 @@ function genPrompter(){
   const cams = ids.filter(id=>id.startsWith("ep-")); let photoN = 0;
   ids.forEach(id=>{ curId = id;
     if(id.startsWith("photo")){ const k = id.slice(5), pl = st.txt["place"+k]||"________", au = st.txt["author"+k]||"________";
-      add("FOTO DE L'ESPECTADOR", photoN++===0 ? `${open()}I comencem amb esta fotografia que mos envia ${au} des de ${pl}. [Comentar la imatge.]` : `I també mos arriba esta altra imatge des de ${pl}, que mos envia ${au}. Moltes gràcies!`); return; }
+      add("FOTO DE L'ESPECTADOR", photoN++===0 ? `${open()}I comencem amb ${st.vids?.[id]?"este vídeo":"esta fotografia"} que mos envia ${au} des de ${pl}. [Comentar ${st.vids?.[id]?"el vídeo":"la imatge"}.]` : `I també mos arriba ${st.vids?.[id]?"este altre vídeo":"esta altra imatge"} des de ${pl}, que mos envia ${au}. Moltes gràcies!`); return; }
     const pre = open();
     if(id.startsWith("ep-")){ const c = EPORTS.find(e=>"ep-"+e.id===id), cur = loc(c.town)?.current, k = cams.indexOf(id), last = k===cams.length-1 && k>0;
       const t = T(cur?.temperature_2m), w = cur?.wind_gusts_10m ?? cur?.wind_speed_10m, s = camSky(cur?.weather_code), lloc = c.t;
@@ -2096,7 +2123,7 @@ $("#pDown").onclick = ()=>{ const a=document.createElement("a"); a.href=URL.crea
 const GH = {owner:"ia648", repo:"eltemps", branch:"main"};
 const GH_API = `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/`;
 const EMISSIO = /emissio/i.test(location.hash||"");
-const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays","man","order","orderDay","pf","pseg"];
+const SYNC_KEYS = ["hidden","day","txt","rain","lists","ebre","tmap","accDays","man","order","orderDay","pf","pseg","vids"];
 let REMOTE = null;
 const ghToken = () => { try{ return localStorage.getItem("canalte-gh-token")||""; }catch(e){ return ""; } };
 const syncSt = t => { const e = $("#syncst"); if(e) e.textContent = t; };
@@ -2139,6 +2166,14 @@ async function ullFill(btn){
   }catch(e){ alert("No s'han pogut actualitzar les dades d'Ulldecona: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = "Actualitza Ulldecona"; }
 }
+async function ghPutB64(path, b64, msg){
+  const tk = ghToken(); if(!tk) throw new Error("sense clau");
+  const h = {"Accept":"application/vnd.github+json", "Authorization":"Bearer "+tk, "Content-Type":"application/json"};
+  const cur = await fetch(GH_API+path+"?ref="+GH.branch+"&t="+Date.now(), {headers:h, cache:"no-store"});
+  const sha = cur.ok ? (await cur.json()).sha : undefined;
+  const r = await fetch(GH_API+path, {method:"PUT", headers:h, body: JSON.stringify({message:msg, content:b64, branch:GH.branch, sha})});
+  if(!r.ok) throw new Error("GitHub "+r.status+(r.status===422?" (vídeo massa gran)":""));
+}
 async function syncSave(){
   if(!ghToken()){ $("#kmodal").hidden = false; return; }
   const btn = $("#bSync"); btn.disabled = true; btn.textContent = "Desant…";
@@ -2149,6 +2184,11 @@ async function syncSave(){
     const prev = REMOTE?.imgs || {};
     for(const [k,v] of Object.entries(st.imgs||{})){ if(!v) continue; const h = hashStr(v); cfg.imgs[k] = {f:`dades/img-${k}.txt`, h};
       if(prev[k]?.h !== h) await ghPut(`dades/img-${k}.txt`, v, `Imatge ${k}`); }
+    // vídeos: el fitxer sencer, només si és nou
+    for(const [k,info] of Object.entries(st.vids||{})){ if(REMOTE?.st?.vids?.[k]?.v === info.v) continue;
+      const rec = await MDB.get(k); if(!rec || rec.v !== info.v) throw new Error("el vídeo de «"+k+"» no és en aquest ordinador; torna'l a posar");
+      btn.textContent = "Pujant el vídeo…"; const b64 = await new Promise((res,rej)=>{ const fr = new FileReader(); fr.onload = ()=>res(String(fr.result).split(",")[1]); fr.onerror = ()=>rej(fr.error); fr.readAsDataURL(rec.blob); });
+      await ghPutB64(vidPath(k), b64, `Vídeo ${k}`); }
     await ghPut("dades/config.json", JSON.stringify(cfg), "Configuració del programa "+new Date().toLocaleString("ca"));
     REMOTE = cfg; st.syncAt = cfg.at; save();
     syncSt("☁ Desat per a l'emissió a les "+new Date().toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"}));
@@ -2165,7 +2205,7 @@ async function syncLoad(force=false){
     for(const [k,info] of Object.entries(cfg.imgs||{})){ if(REMOTE?.imgs?.[k]?.h === info.h && st.imgs?.[k]) continue; const im = await ghGet(info.f); if(im){ st.imgs = st.imgs||{}; st.imgs[k] = im.text; } }
     Object.entries(cfg.st||{}).forEach(([k,v])=>{ st[k] = v; }); pickCams();
     REMOTE = cfg; st.syncAt = cfg.at; try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){}
-    const keepId = order()[cur]; build(); renderList?.(); cur = Math.max(0, order().indexOf(keepId)); show(order()[cur]);
+    const keepId = order()[cur]; build(); vidHydrate(); renderList?.(); cur = Math.max(0, order().indexOf(keepId)); show(order()[cur]);
     syncSt("☁ Configuració de l'emissió carregada ("+new Date(cfg.at).toLocaleString("ca",{weekday:"short",hour:"2-digit",minute:"2-digit"})+")");
     return true;
   }catch(e){ syncSt("⚠ No s'ha pogut llegir la configuració: "+e.message); return false; }
@@ -2177,7 +2217,7 @@ $("#kSave").onclick = ()=>{ try{ localStorage.setItem("canalte-gh-token", $("#kt
 $("#kDel").onclick = ()=>{ try{ localStorage.removeItem("canalte-gh-token"); }catch(e){} $("#ktext").value = ""; syncSt("Clau esborrada"); };
 
 /* ================== INICI ================== */
-build();
+build(); vidHydrate();
 const start = (location.hash||"").slice(1);
 show(BYID[start] ? start : visibleIds()[0] || order()[0]);
 fit();
